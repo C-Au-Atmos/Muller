@@ -1,3 +1,5 @@
+import { usePreviewPinned } from "./features/preview/usePreviewPinned";
+import { formatBytes } from "./ui/formatBytes";
 import {
   ArrowLeft,
   ArrowRight,
@@ -65,7 +67,6 @@ import { DuplicateGroupDetail } from "./features/dedup/DuplicateGroupDetail";
 import {
   buildDuplicateRows,
   filterDuplicateGroups,
-  formatBytes,
 } from "./features/dedup/duplicateListModel";
 import {
   adoptDuplicateSuggestions,
@@ -101,7 +102,7 @@ import {
   renameEntry,
   transferEntry,
 } from "./features/explorer/fileOperationsClient";
-import { displayPath } from "./features/explorer/pathDisplay";
+import { displayPath, isDriveRoot } from "./features/explorer/pathDisplay";
 import { ThisPcWorkspace } from "./features/explorer/ThisPcWorkspace";
 import type { DirectoryEntry, DirectoryQueryFilter, DirectorySearchMode, FileClipboardState } from "./features/explorer/types";
 import { WorkspaceFilterMenu } from "./features/filter/WorkspaceFilterMenu";
@@ -203,10 +204,6 @@ function isActiveScan(status: string): boolean {
   return status === "starting" || status === "scanning";
 }
 
-function isDriveRoot(path: string): boolean {
-  return /^[a-z]:[\\/]?$/i.test(displayPath(path));
-}
-
 function isNetworkHostRoot(path: string): boolean {
   return /^\\\\[^\\/]+[\\/]?$/.test(displayPath(path));
 }
@@ -233,6 +230,7 @@ interface AppProps {
 }
 
 export function App({ initialPath }: AppProps) {
+  const [previewPinned, updatePreviewPinned] = usePreviewPinned();
   const { state: workspaceState, activeTab, dispatch: dispatchWorkspace } =
     useWorkspaceState(initialPath);
   const updatePreviewWidth = useCallback((value: number) => {
@@ -2106,6 +2104,8 @@ export function App({ initialPath }: AppProps) {
           )
         ) : explorerTool && !isThisPc ? (
           <BrowseWorkspace
+            previewPinned={previewPinned}
+            onPreviewPinnedChange={updatePreviewPinned}
             key={activeTab.id}
             ref={browseRef}
             initialRoot={activeTab.path}
@@ -2330,6 +2330,8 @@ export function App({ initialPath }: AppProps) {
         {workspaceState.tabs.filter((tab) => tab.id in compareOwners
           || (tab.id === activeTab.id && activeTool === "compare")).map((tab) => (
           <CompareWorkspace
+            previewPinned={previewPinned}
+            onPreviewPinnedChange={updatePreviewPinned}
             key={tab.id}
             ref={tab.id === activeTab.id && activePage === "compare" ? compareRef : undefined}
             initialRoot={compareOwners[tab.id] ?? tab.path}

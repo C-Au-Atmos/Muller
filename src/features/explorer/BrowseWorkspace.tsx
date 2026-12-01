@@ -135,14 +135,6 @@ function initialGridTileWidth(): number {
   }
 }
 
-function initialPreviewPinned(): boolean {
-  try {
-    return window.localStorage.getItem("muller:preview-pinned") === "true";
-  } catch {
-    return false;
-  }
-}
-
 function fileUri(path: string): string {
   return encodeURI(`file:///${path.replaceAll("\\", "/")}`).replaceAll("#", "%23");
 }
@@ -266,6 +258,8 @@ interface BrowseWorkspaceProps {
   onOperationsCollapsedChange?: (collapsed: boolean) => void;
   onCompareSelection?: (request: BrowseComparisonRequest) => void;
   onComparisonSelectionChange?: (request: BrowseComparisonRequest | null) => void;
+  previewPinned: boolean;
+  onPreviewPinnedChange: (pinned: boolean) => void;
   mediaAutoplay?: boolean;
   onMediaAutoplayChange?: (enabled: boolean) => void;
   clipboard?: FileClipboardState | null;
@@ -351,6 +345,8 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
       onOperationsCollapsedChange,
       onCompareSelection,
       onComparisonSelectionChange,
+      previewPinned,
+      onPreviewPinnedChange,
       mediaAutoplay = false,
       onMediaAutoplayChange,
       clipboard: controlledClipboard,
@@ -421,7 +417,6 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
     const organizeUndoRef = useRef<OrganizeUndoEntry[]>([]);
     const [organizeUndoAvailable, setOrganizeUndoAvailable] = useState(false);
     const [previewOpen, setPreviewOpen] = useState(false);
-    const [previewPinned, setPreviewPinned] = useState(initialPreviewPinned);
     const [renderedPreviewWidth, setRenderedPreviewWidth] = useState(() => clampPreviewWidth(previewWidth));
     const [gridTileWidth, setGridTileWidth] = useState(initialGridTileWidth);
     const [dropStatus, setDropStatus] = useState<TransferMode | "forbidden" | null>(null);
@@ -2053,14 +2048,7 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
             pinned={previewPinned}
             mediaAutoplay={mediaAutoplay}
             onMediaAutoplayChange={(enabled) => onMediaAutoplayChange?.(enabled)}
-            onPinnedChange={(pinned) => {
-              setPreviewPinned(pinned);
-              try {
-                window.localStorage.setItem("muller:preview-pinned", String(pinned));
-              } catch {
-                // Pinning remains available when persistence is unavailable.
-              }
-            }}
+            onPinnedChange={onPreviewPinnedChange}
             onClose={() => setPreviewOpen(false)}
           />
         ) : null}

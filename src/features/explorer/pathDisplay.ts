@@ -26,3 +26,7 @@ export function sameWindowsPath(left: string, right: string): boolean {
 
   return normalize(left) === normalize(right);
 }
+
+export function isDriveRoot(path: string): boolean {
+  return /^[a-z]:[\\/]?$/i.test(displayPath(path));
+}

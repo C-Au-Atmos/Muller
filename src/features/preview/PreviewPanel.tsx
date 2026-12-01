@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from
 import { useAppI18n, type TranslationKey } from "../../i18n/i18n";
 import { isImeCompositionEvent } from "../../input/imeInput";
 import { isRawImageExtension } from "../album/imageFormats";
-import { formatBytes } from "../dedup/duplicateListModel";
+import { formatBytes } from "../../ui/formatBytes";
 import { loadDirectoryStatistics, type DirectoryStatistics } from "../explorer/fileOperationsClient";
 import { displayPath } from "../explorer/pathDisplay";
 import type { DirectoryEntry } from "../explorer/types";

@@ -2,7 +2,7 @@ import { Info, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useAppI18n } from "../../i18n/i18n";
-import { formatBytes } from "../dedup/duplicateListModel";
+import { formatBytes } from "../../ui/formatBytes";
 import { loadDirectoryStatistics, type DirectoryStatistics } from "./fileOperationsClient";
 import { displayPath } from "./pathDisplay";
 import type { DirectoryEntry } from "./types";

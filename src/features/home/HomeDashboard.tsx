@@ -7,7 +7,7 @@ import { springTransition } from "../../animation/springPresets";
 import { useAppI18n, type TranslationKey } from "../../i18n/i18n";
 import { SpecularButton } from "../../ui/react-bits/SpecularButton/SpecularButton";
 import type { WorkspaceMode } from "../../workspace/workspaceModel";
-import { formatBytes } from "../dedup/duplicateListModel";
+import { formatBytes } from "../../ui/formatBytes";
 import { EntryPropertiesDialog, MenuButton } from "../explorer/ExplorerOverlays";
 import { displayPath } from "../explorer/pathDisplay";
 import type { DirectoryEntry, FileClipboardState, TransferMode } from "../explorer/types";

@@ -9,7 +9,7 @@ import {
   type UIEvent,
 } from "react";
 
-import { formatBytes } from "../dedup/duplicateListModel";
+import { formatBytes } from "../../ui/formatBytes";
 import { springTransition } from "../../animation/springPresets";
 import { useAppI18n } from "../../i18n/i18n";
 import type { CompareStatus, FolderDiffEntry, FolderDiffStatus } from "./types";

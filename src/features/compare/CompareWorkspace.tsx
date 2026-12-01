@@ -40,7 +40,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import { formatBytes } from "../dedup/duplicateListModel";
+import { formatBytes } from "../../ui/formatBytes";
 import { useAppI18n, type TranslationKey } from "../../i18n/i18n";
 import { DirectorySearchBar } from "../explorer/DirectorySearchBar";
 import {
@@ -144,6 +144,8 @@ interface CompareWorkspaceProps {
   onSuccess: (message: string) => void;
   clipboard?: FileClipboardState | null;
   onClipboardChange?: (clipboard: FileClipboardState | null) => void;
+  previewPinned: boolean;
+  onPreviewPinnedChange: (pinned: boolean) => void;
   mediaAutoplay?: boolean;
   onMediaAutoplayChange?: (enabled: boolean) => void;
   paneRatio?: number;
@@ -170,14 +172,6 @@ interface ContextMenuState {
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : typeof error === "string" ? error : fallback;
-}
-
-function initialPreviewPinned(): boolean {
-  try {
-    return window.localStorage.getItem("muller:preview-pinned") === "true";
-  } catch {
-    return false;
-  }
 }
 
 function parentDirectory(path: string): string {
@@ -263,6 +257,8 @@ export const CompareWorkspace = forwardRef<CompareWorkspaceHandle, CompareWorksp
       onSuccess,
       clipboard = null,
       onClipboardChange,
+      previewPinned,
+      onPreviewPinnedChange,
       mediaAutoplay = false,
       onMediaAutoplayChange,
       paneRatio = 50,
@@ -306,7 +302,6 @@ export const CompareWorkspace = forwardRef<CompareWorkspaceHandle, CompareWorksp
     const [recycleTarget, setRecycleTarget] = useState<DirectoryEntry | null>(null);
     const [propertiesTarget, setPropertiesTarget] = useState<DirectoryEntry | null>(null);
     const [previewOpen, setPreviewOpen] = useState(false);
-    const [previewPinned, setPreviewPinned] = useState(initialPreviewPinned);
     const [browserNavigation, setBrowserNavigation] = useState<BrowseNavigationState>({
       activePane: "left",
       path: initialRoot,
@@ -902,6 +897,8 @@ export const CompareWorkspace = forwardRef<CompareWorkspaceHandle, CompareWorksp
         <div className={`compare-browser-surface compare-browser-shared${view === "browse" ? "" : " is-hidden"}`}>
           {comparingSameFolder ? <div className="compare-root-notice" role="status">{t("sameFoldersHint")}</div> : null}
           <BrowseWorkspace
+            previewPinned={previewPinned}
+            onPreviewPinnedChange={onPreviewPinnedChange}
             ref={browserRef}
             initialRoot={initialRoot}
             routeVisible={routeVisible && view === "browse"}
@@ -1016,14 +1013,7 @@ export const CompareWorkspace = forwardRef<CompareWorkspaceHandle, CompareWorksp
               pinned={previewPinned}
               mediaAutoplay={mediaAutoplay}
               onMediaAutoplayChange={(enabled) => onMediaAutoplayChange?.(enabled)}
-              onPinnedChange={(pinned) => {
-                setPreviewPinned(pinned);
-                try {
-                  window.localStorage.setItem("muller:preview-pinned", String(pinned));
-                } catch {
-                  // Pinning still works for the current session.
-                }
-              }}
+              onPinnedChange={onPreviewPinnedChange}
               onClose={() => setPreviewOpen(false)}
             />
           ) : null}

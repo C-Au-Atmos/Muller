@@ -1,6 +1,7 @@
 import { Folder, HardDrive, Plus, Trash2, X } from "lucide-react";
 import { useState, type DragEvent, type KeyboardEvent } from "react";
 
+import { isDriveRoot } from "../explorer/pathDisplay";
 import { useAppI18n } from "../../i18n/i18n";
 import { SpecularButton } from "../../ui/react-bits/SpecularButton/SpecularButton";
 import type { WorkspaceTab } from "../../workspace/workspaceModel";
@@ -17,10 +18,6 @@ interface WorkspaceTabsProps {
 function tabLabel(tab: WorkspaceTab): string {
   const trimmed = tab.path.replace(/[\\/]+$/, "");
   return trimmed.split(/[\\/]/).pop() || tab.path;
-}
-
-function isDriveRoot(path: string): boolean {
-  return /^[a-z]:[\\/]?$/i.test(path.trim());
 }
 
 export function WorkspaceTabs({ tabs, activeId, onActivate, onAdd, onClose, onMove }: WorkspaceTabsProps) {

@@ -26,7 +26,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 
-import { formatBytes } from "../dedup/duplicateListModel";
+import { formatBytes } from "../../ui/formatBytes";
 import { pointerFollowTransition, selectionTransition } from "../../animation/springPresets";
 import { useAppI18n, type I18nValue } from "../../i18n/i18n";
 import type { SelectionModifiers } from "../selection/selectionModel";

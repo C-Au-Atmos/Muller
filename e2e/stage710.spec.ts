@@ -884,6 +884,23 @@ test("UNC host addresses render as network breadcrumbs and navigate up to This P
   await expect(page.getByRole("region", { name: "This PC" })).toBeVisible();
 });
 
+test("browse and compare share the pinned preview preference", async ({ page }) => {
+  await installDesktopMock(page);
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Compare").click();
+  await button("Toggle preview").click();
+  await expect(button("Pin preview to the page")).toBeVisible();
+  await button("Browse").click();
+  await button("Toggle preview").click();
+  await button("Pin preview to the page").click();
+  await button("Compare").click();
+  await button("Unpin preview overlay").click();
+  await button("Browse").click();
+  await button("Toggle preview").click();
+  await expect(button("Pin preview to the page")).toBeVisible();
+});
+
 test("Preview is a themed overlay that does not resize directory panes", async ({ page }) => {
   await installDesktopMock(page);
   await page.setViewportSize({ width: 1360, height: 840 });

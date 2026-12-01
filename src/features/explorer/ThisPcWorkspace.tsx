@@ -1,7 +1,7 @@
 import { Database, Disc3, HardDrive, Network, Usb, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { formatBytes } from "../dedup/duplicateListModel";
+import { formatBytes } from "../../ui/formatBytes";
 import { useAppI18n } from "../../i18n/i18n";
 import { displayPath } from "./pathDisplay";
 import { listLogicalDrives, type LogicalDrive } from "../shell/windowsNavigationClient";
