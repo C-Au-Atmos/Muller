@@ -333,6 +333,8 @@ export const VirtualDirectoryList = forwardRef<
         className="directory-list-spacer"
         style={{ height: Math.max(totalEntries * ROW_HEIGHT + MIN_BLANK_SPACE, viewportHeight) }}
       >
+        {start > 0 && <div aria-hidden="true" className="directory-scroll-placeholder" style={{ top: 0, height: start * ROW_HEIGHT }} />}
+        {end < totalEntries && <div aria-hidden="true" className="directory-scroll-placeholder" style={{ top: end * ROW_HEIGHT, height: (totalEntries - end) * ROW_HEIGHT }} />}
         {totalEntries === 0 ? (
           <div className="empty-result" role="status">
             {status === "loading" ? <LoaderCircle className="spin" size={16} /> : null}
@@ -342,17 +344,14 @@ export const VirtualDirectoryList = forwardRef<
         {visiblePositions.map(
           (position) => {
             const entry = entryAt(position);
+            if (!entry) {
+              return <div key={position} aria-hidden="true" className="directory-scroll-placeholder directory-row is-placeholder" style={{ top: position * ROW_HEIGHT, height: ROW_HEIGHT }} />;
+            }
             const selected = selectedPositions.has(position);
             return (
               <div
-                className={
-                  entry
-                    ? selected
-                      ? "directory-row is-selected"
-                      : "directory-row"
-                    : "directory-row is-placeholder"
-                }
-                key={entry?.path ?? `placeholder-${position}`}
+                className={selected ? "directory-row is-selected" : "directory-row"}
+                key={entry.path}
                 style={{
                   transform: `translateY(${position * ROW_HEIGHT}px)`,
                   gridTemplateColumns,
@@ -419,8 +418,7 @@ export const VirtualDirectoryList = forwardRef<
                   data-file-drag-handle="true"
                   draggable={entry?.kind === "file" || entry?.kind === "directory"}
                 >
-                  {entry ? <DirectoryEntryIcon entry={entry} /> : null}
-                  {!entry ? <File size={17} /> : null}
+                  <DirectoryEntryIcon entry={entry} />
                 </span>
                 {columns.map((column) => {
                   if (column === "name") return (
@@ -434,7 +432,7 @@ export const VirtualDirectoryList = forwardRef<
                         data-file-drag-handle="true"
                         draggable={entry?.kind === "file" || entry?.kind === "directory"}
                       >
-                        {entry?.name ?? t("loading")}
+                        {entry.name}
                       </span>
                     </span>
                   );
