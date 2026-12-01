@@ -1144,7 +1144,7 @@ test("Home, address typography, and search actions use the available desktop wid
   await expect(searchActions).toBeVisible();
   await page.getByRole("button", { name: "Choose search mode" }).click();
   const menuItemsFit = await page.locator(".address-search-mode-menu button").evaluateAll((items) =>
-    items.every((item) => item.scrollWidth <= item.clientWidth && item.clientHeight === 36),
+    items.every((item) => item.scrollWidth <= item.clientWidth && item.clientHeight === 32),
   );
   expect(menuItemsFit).toBe(true);
   await page.getByRole("button", { name: "Choose search mode" }).click();

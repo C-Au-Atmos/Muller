@@ -288,12 +288,10 @@ test("custom light theme has no large dark control surfaces", async ({ page }) =
   await page.keyboard.press("Control+3");
   await expect(page.locator(".compare-root-notice")).toBeVisible();
   expect(await findLargeDarkSurfaces(page)).toEqual([]);
-  const buttonFinish = await page.locator(".compare-toolbar .compare-view-tabs button:enabled").first().evaluate((button) => ({
-    borderRadius: window.getComputedStyle(button).borderRadius,
-    boxShadow: window.getComputedStyle(button).boxShadow,
-  }));
-  expect(buttonFinish.borderRadius).toBe("6px");
-  expect(buttonFinish.boxShadow).not.toBe("none");
+  const tabs = page.locator(".compare-toolbar .compare-view-tabs button");
+  await expect(tabs.first()).toHaveCSS("border-radius", "4px");
+  await expect(tabs.first()).toHaveCSS("height", "32px");
+  await expect(page.locator(".compare-toolbar .compare-view-tabs button:not(.is-active)").first()).toHaveCSS("box-shadow", "none");
   await page.screenshot({ path: path.join(artifactDirectory, "theme-light-compare.png"), fullPage: true });
   expect(errors).toEqual([]);
 });

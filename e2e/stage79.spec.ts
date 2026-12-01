@@ -269,7 +269,7 @@ test("List columns and hover locator stay distinct", async ({ page }) => {
   await expect(pngOption).toBeVisible();
   const optionBox = await pngOption.boundingBox();
   expect(optionBox?.width ?? 0).toBeGreaterThan(100);
-  expect(optionBox?.height ?? 0).toBeGreaterThanOrEqual(42);
+  expect(optionBox?.height).toBe(32);
   await expect(page.locator(".extension-actions .specular-button")).toHaveCount(2);
   await pngOption.click();
   await expect.poll(() => page.evaluate(() => (
