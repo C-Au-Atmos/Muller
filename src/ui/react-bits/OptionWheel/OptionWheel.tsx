@@ -25,11 +25,11 @@ export function OptionWheel({ items, icons, selected, onChange, onTick, classNam
   const [dragging, setDragging] = useState(false);
 
   const renderFrame = useCallback((time: number) => {
-    const delta = Math.min((time - previous.current) / 1000, 0.05);
+    const elapsedMs = Math.max(0, time - previous.current);
     previous.current = time;
-    const factor = 1 - Math.exp(-delta / 0.2);
+    const factor = drag.current?.moved ? 1 : 1 - Math.exp(-elapsedMs / 34);
     const next = position.current + (target.current - position.current) * factor;
-    position.current = Math.abs(target.current - next) < 0.001 ? target.current : next;
+    position.current = Math.abs(target.current - next) < 0.01 ? target.current : next;
     itemRefs.current.forEach((item, index) => {
       if (!item) return;
       const distance = index - position.current;
@@ -42,7 +42,6 @@ export function OptionWheel({ items, icons, selected, onChange, onTick, classNam
       item.style.setProperty("--wheel-x", `${x}px`);
       item.style.setProperty("--wheel-rotate", `${angle}deg`);
       item.style.setProperty("--wheel-opacity", opacity.toFixed(3));
-      item.style.setProperty("--wheel-blur", `${Math.max(0, absolute - 0.35) * 0.85}px`);
       item.style.setProperty("--wheel-active", Math.max(0, 1 - absolute).toFixed(3));
     });
     frame.current = position.current === target.current ? null : requestAnimationFrame(renderFrame);
@@ -62,6 +61,7 @@ export function OptionWheel({ items, icons, selected, onChange, onTick, classNam
   const preview = useCallback((next: number) => {
     if (disabled || items.length === 0) return;
     const index = Math.min(Math.max(Math.round(next), 0), items.length - 1);
+    if (target.current === index) return;
     target.current = index;
     ensureFrame();
     const now = performance.now();
@@ -125,7 +125,7 @@ export function OptionWheel({ items, icons, selected, onChange, onTick, classNam
     drag.current = {
       id: event.pointerId,
       y: event.clientY,
-      start: target.current,
+      start: position.current,
       itemIndex: pressedItem ? Number(pressedItem.dataset.wheelIndex) : null,
       moved: false,
     };

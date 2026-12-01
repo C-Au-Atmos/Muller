@@ -1155,6 +1155,78 @@ test("Home, address typography, and search actions use the available desktop wid
   await expect(page.locator(".location-rail__label")).toHaveCSS("font-size", "10px");
 });
 
+test("rapid button clicks reach the control before generic audio synthesis", async ({ page }) => {
+  await installDesktopMock(page);
+  await page.goto("/");
+  await page.evaluate(() => {
+    const raw = localStorage.getItem("muller.preferences.v1");
+    if (raw) localStorage.setItem("muller.preferences.v1", JSON.stringify({ ...JSON.parse(raw), audioEnabled: true }));
+  });
+  await page.reload();
+  const button = page.getByRole("button", { name: "Filters", exact: true });
+  await button.evaluate((element) => {
+    let sounds = 0;
+    const NativeContext = window.AudioContext;
+    window.AudioContext = class extends NativeContext {
+      override createOscillator() {
+        sounds++;
+        return super.createOscillator();
+      }
+    };
+    let initial = 0;
+    let synchronous = 0;
+    let clicks = 0;
+    let start = 0;
+    const times: number[] = [];
+    window.addEventListener("pointerdown", () => { initial = sounds; start = performance.now(); }, true);
+    element.addEventListener("pointerdown", () => {
+      synchronous += sounds - initial;
+      times.push(performance.now() - start);
+      element.setAttribute("data-synchronous", String(synchronous));
+    });
+    element.addEventListener("click", () => {
+      element.setAttribute("data-clicks", String(++clicks));
+      element.setAttribute("data-times", JSON.stringify(times));
+    });
+    element.addEventListener("pointerup", () => element.setAttribute("data-sounds", String(sounds)));
+  });
+  const box = await button.boundingBox();
+  if (!box) throw new Error("Missing filter button");
+  for (let i = 0; i < 20; i++) {
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(65);
+  }
+  await expect(button).toHaveAttribute("data-clicks", "20");
+  console.log("Capture-to-button ms", await button.getAttribute("data-times"));
+  expect(Number(await button.getAttribute("data-sounds"))).toBeGreaterThan(0);
+  expect(Number(await button.getAttribute("data-synchronous"))).toBe(0);
+});
+
+test("Option Wheel settles quickly after reversing a scroll burst", async ({ page }) => {
+  await installDesktopMock(page, "option", 0, "full");
+  await page.goto("/");
+  const wheel = page.getByRole("listbox", { name: "Quick locations" });
+  await expect(wheel.getByRole("option")).toHaveCount(6);
+  const durations = await wheel.evaluate(async (element) => {
+    const options = element.querySelectorAll<HTMLElement>("[data-wheel-index]");
+    const times = [];
+    for (const direction of [1, -1, 1, -1]) {
+      const start = performance.now();
+      for (let step = 0; step < 100; step++) {
+        element.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: direction * 120 }));
+      }
+      const destination = options[direction > 0 ? options.length - 1 : 0];
+      do {
+        await new Promise(requestAnimationFrame);
+      } while (Math.abs(parseFloat(destination.style.getPropertyValue("--wheel-y"))) > 0.5 && performance.now() - start < 2500);
+      times.push(Math.round(performance.now() - start));
+    }
+    return times;
+  });
+  console.log("Option Wheel settle times (ms)", durations);
+  expect(Math.max(...durations)).toBeLessThan(400);
+});
+
 test("Option Wheel previews 100 wheel steps without navigation or tab creation", async ({ page }) => {
   await installDesktopMock(page, "option");
   await page.goto("/");
