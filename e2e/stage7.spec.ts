@@ -68,8 +68,11 @@ test("Stage 7 V5 shell, GradientText, tabs, rails, filters, and views are integr
   await expect(rail).toBeVisible();
   await expect(topbar).toHaveCSS("height", "42px");
   await expect(addressbar).toHaveCSS("height", "52px");
-  await expect(toolbar).toHaveCSS("height", "48px");
+  await expect(toolbar).toHaveCSS("height", "36px");
   await expect(rail).toHaveCSS("width", "210px");
+  await expect(toolbar.locator(".tool-button").first()).toHaveCSS("height", "32px");
+  await expect(toolbar.locator(".view-button").first()).toHaveCSS("width", "32px");
+  await toolbar.screenshot({ path: path.join(artifactDirectory, "workspace-navigation.png") });
   const sidebarSeparator = page.getByRole("separator", { name: "Resize navigation sidebar" });
   await expect(sidebarSeparator).toBeVisible();
   await sidebarSeparator.focus();
@@ -227,7 +230,7 @@ test("Stage 7 wide and 4K layout preserves fixed chrome and bounded content", as
   await page.goto("/");
   await expect(page.locator(".stage7-topbar")).toHaveCSS("height", "42px");
   await expect(page.locator(".stage7-addressbar")).toHaveCSS("height", "52px");
-  await expect(page.locator(".tool-ribbon")).toHaveCSS("height", "48px");
+  await expect(page.locator(".tool-ribbon")).toHaveCSS("height", "36px");
   const measurements = await page.evaluate(() => ({
     viewportWidth: innerWidth,
     documentWidth: document.documentElement.scrollWidth,

@@ -12,6 +12,7 @@ import { resolveInitialDirectory } from "./features/shell/windowsNavigationClien
 import "./styles/theme.css";
 import "./styles/app.css";
 import "./styles/stage7.css";
+import "./styles/controls.css";
 
 const root = document.getElementById("root");
 

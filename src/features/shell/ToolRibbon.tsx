@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 
 import { useAppI18n, type TranslationKey } from "../../i18n/i18n";
-import { SpecularButton } from "../../ui/react-bits/SpecularButton/SpecularButton";
 import type { DirectoryPresentation, WorkspaceMode } from "../../workspace/workspaceModel";
 
 interface ToolRibbonProps {
@@ -55,24 +54,24 @@ export function ToolRibbon({
   const explorerMode = mode === "browse" || mode === "album";
   return (
     <div className="tool-ribbon" aria-label={t("workspaceTools")}>
-      <div className="tool-ribbon__modes">
+      <div className="tool-ribbon__modes" role="group" aria-label={t("workspaceTools")}>
         {MODES.map(({ id, label, icon: Icon }) => (
-          <SpecularButton
+          <button type="button"
             key={id}
             className={mode === id ? "tool-button is-active" : "tool-button"}
             aria-label={t(label as TranslationKey)}
+            title={t(label as TranslationKey)}
             aria-pressed={mode === id}
             onClick={() => onModeChange(id)}
           >
             <Icon size={14} /><span>{t(label as TranslationKey)}</span>
-          </SpecularButton>
+          </button>
         ))}
       </div>
       <span className="tool-ribbon__separator" />
-      <div className="tool-ribbon__views" aria-label={t("directoryPresentation")}>
+      <div className="tool-ribbon__views" role="group" aria-label={t("directoryPresentation")}>
         {VIEWS.map(({ id, label, icon: Icon }) => (
-          <SpecularButton
-            compact
+          <button type="button"
             key={id}
             className={presentation === id && explorerMode ? "view-button is-active" : "view-button"}
             aria-label={t(label as TranslationKey)}
@@ -82,10 +81,9 @@ export function ToolRibbon({
             onClick={() => onPresentationChange(id)}
           >
             <Icon size={15} />
-          </SpecularButton>
+          </button>
         ))}
-        <SpecularButton
-          compact
+        <button type="button"
           className={mode === "album" ? "view-button is-active" : "view-button"}
           aria-label={t("masonryAlbum")}
           title={t("masonryAlbum")}
@@ -93,21 +91,20 @@ export function ToolRibbon({
           onClick={() => onModeChange("album")}
         >
           <GalleryVerticalEnd size={15} />
-        </SpecularButton>
+        </button>
       </div>
       <div className="tool-ribbon__spacer" />
       {operationsCollapsed && explorerMode ? (
-        <SpecularButton
-          compact
+        <button type="button"
           className="view-button tool-ribbon__restore-actions"
           aria-label={t("expandFileActions")}
           title={t("expandFileActions")}
           onClick={onOperationsExpand}
         >
           <PanelTopOpen size={15} />
-        </SpecularButton>
+        </button>
       ) : null}
-      <SpecularButton
+      <button type="button"
         className={filterOpen ? "filter-trigger is-active" : "filter-trigger"}
         aria-label={t("filters")}
         aria-expanded={filterOpen}
@@ -117,7 +114,7 @@ export function ToolRibbon({
       >
         <SlidersHorizontal size={14} /><span>{t("filters")}</span>
         {filterCount > 0 ? <b>{filterCount}</b> : null}
-      </SpecularButton>
+      </button>
     </div>
   );
 }

@@ -954,6 +954,40 @@ test("standard density keeps the five-row workspace chrome within its intended s
   await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
 });
 
+test("workspace and settings commands share the compact appearance", async ({ page }, testInfo) => {
+  await installDesktopMock(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse", exact: true }).click();
+  const settings = page.getByRole("button", { name: "Open settings" });
+  for (const control of [settings, page.locator(".browse-toolbar .command-button:visible, .browse-toolbar .icon-button:visible").first()]) {
+    await expect(control).toHaveCSS("height", "32px");
+    await expect(control).toHaveCSS("border-top-width", "0px");
+  }
+  await page.screenshot({ path: testInfo.outputPath("browse.png") });
+  await settings.click();
+  const reset = page.getByRole("button", { name: "Restore defaults" });
+  await expect(reset).toHaveCSS("height", "32px");
+  await expect(reset).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(page.getByRole("radio", { name: "Standard", exact: true })).toHaveCSS("height", "32px");
+  await page.screenshot({ path: testInfo.outputPath("settings.png") });
+});
+
+test("settings controls fit the panel and toggle from the keyboard", async ({ page }) => {
+  await installDesktopMock(page);
+  await page.setViewportSize({ width: 840, height: 700 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open settings" }).click();
+  const panel = page.locator(".settings-page");
+  const toggle = panel.getByRole("checkbox", { name: "Detailed debug logging" });
+  await toggle.focus();
+  await toggle.press("Space");
+  await expect(toggle).toBeChecked();
+  for (const group of await panel.getByRole("radiogroup").all()) {
+    expect(await group.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test("desktop lifecycle and diagnostic settings update native state and restore defaults", async ({ page }) => {
   await installDesktopMock(page);
   await page.goto("/");
@@ -1110,7 +1144,7 @@ test("Home, address typography, and search actions use the available desktop wid
   await expect(searchActions).toBeVisible();
   await page.getByRole("button", { name: "Choose search mode" }).click();
   const menuItemsFit = await page.locator(".address-search-mode-menu button").evaluateAll((items) =>
-    items.every((item) => item.scrollWidth <= item.clientWidth && item.clientHeight === 36),
+    items.every((item) => item.scrollWidth <= item.clientWidth && item.clientHeight === 32),
   );
   expect(menuItemsFit).toBe(true);
   await page.getByRole("button", { name: "Choose search mode" }).click();
