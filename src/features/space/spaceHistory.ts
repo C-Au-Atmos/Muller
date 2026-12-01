@@ -1,5 +1,5 @@
 import type { SpaceNode } from "./types";
-import { displayPath } from "../explorer/pathDisplay";
+import { displayPath } from "../../core/files/pathDisplay";
 
 export const SPACE_HISTORY_LIMIT = 64;
 export const SPACE_HISTORY_NODE_BUDGET = 5_000;

@@ -5,21 +5,10 @@ import { LineSidebar } from "../../ui/react-bits/LineSidebar/LineSidebar";
 import { OptionWheel } from "../../ui/react-bits/OptionWheel/OptionWheel";
 import { SpecularButton } from "../../ui/react-bits/SpecularButton/SpecularButton";
 import type { SidebarMode } from "../../preferences/preferencesModel";
-import type { VirtualLocation, WorkspaceMode } from "../../workspace/workspaceModel";
+import type { VirtualLocation } from "../../workspace/workspaceModel";
 import { ClassicSidebar } from "./ClassicSidebar";
-import { LocationGlyph, type LocationGlyphKind } from "./LocationGlyph";
-
-export type QuickLocationTarget =
-  | { kind: "this-pc" }
-  | { kind: "recycle-bin" }
-  | { kind: "directory"; path: string; mode?: WorkspaceMode };
-
-export interface QuickLocation {
-  id: string;
-  label: string;
-  icon?: LocationGlyphKind;
-  target: QuickLocationTarget;
-}
+import { LocationGlyph } from "./LocationGlyph";
+import type { QuickLocation } from "./quickLocation";
 
 interface LocationRailProps {
   mode: SidebarMode;

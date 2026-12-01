@@ -2,7 +2,7 @@
 
 use crate::recycle_bin::{RecycleBinManager, RecycleEntry, RecycleKind, RecycleRequest};
 use muller_core::CancellationToken;
-use muller_mutate::{EntryExpectation, EntryKind, MutationPolicy, recycle_entry};
+use muller_core::file_ops::{EntryExpectation, EntryKind, MutationPolicy, recycle_entry};
 use serde_json::{Value, json};
 use std::{
     fs,

@@ -72,8 +72,9 @@ import {
   createZip,
   extractZip,
   openTerminal,
-} from "./fileOperationsClient";
-import { DialogShell, EntryPropertiesDialog, MenuButton } from "./ExplorerOverlays";
+} from "../../core/files/fileOperationsClient";
+import { finishClipboardMove, transferClipboardEntries } from "../../core/files/transferClipboardEntries";
+import { DialogShell, EntryPropertiesDialog, MenuButton } from "../../ui/files/FileDialogs";
 import {
   INTERNAL_FILE_DRAG_MIME,
   parseInternalFileDrag,
@@ -86,20 +87,18 @@ import type {
   ConflictStrategy,
   DirectoryEntry,
   FileClipboardState,
+  SetFileClipboard,
   DirectoryQueryFilter,
   DirectorySearchMode,
   DirectorySortDirection,
   DirectorySortField,
   TransferMode,
   TransferReport,
-} from "./types";
-import { useDirectoryPane } from "./useDirectoryPane";
-import { displayPath } from "./pathDisplay";
-import {
-  VirtualDirectoryList,
-  type DirectoryNavigationDirection,
-  type VirtualDirectoryListHandle,
-} from "./VirtualDirectoryList";
+} from "../../core/files/types";
+import { useDirectoryPane } from "../../core/files/useDirectoryPane";
+import { displayPath } from "../../core/files/pathDisplay";
+import { VirtualDirectoryList } from "./VirtualDirectoryList";
+import type { DirectoryNavigationDirection, DirectoryViewportHandle, DirectoryViewportProps } from "./directoryViewport";
 import { directoryColumnTemplate, type DirectoryListColumn } from "./directoryColumns";
 import { VirtualDirectoryGrid } from "./VirtualDirectoryGrid";
 import { updateTypeAheadBuffer, type TypeAheadBuffer } from "./typeAhead";
@@ -263,7 +262,7 @@ interface BrowseWorkspaceProps {
   mediaAutoplay?: boolean;
   onMediaAutoplayChange?: (enabled: boolean) => void;
   clipboard?: FileClipboardState | null;
-  onClipboardChange?: (clipboard: FileClipboardState | null) => void;
+  onClipboardChange?: SetFileClipboard;
 }
 
 interface ContextMenuState {
@@ -307,7 +306,7 @@ type PendingConflict =
       kind: "transfer";
       source: string;
       destinationDirectory: string;
-      mode: TransferMode;
+      sourceClipboard: FileClipboardState;
     }
   | { kind: "rename"; source: string; newName: string };
 
@@ -367,8 +366,13 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
       sortBy,
       sortDirection,
     }), [filter, sortBy, sortDirection]);
-    const left = useDirectoryPane(initialRoot, queryFilter, globalSearchRoots);
-    const right = useDirectoryPane(initialRoot, queryFilter, globalSearchRoots);
+    const [activePane, setActivePane] = useState<PaneId>("left");
+    const [leftSelection, setLeftSelection] = useState(createSelectionState);
+    const [rightSelection, setRightSelection] = useState(createSelectionState);
+    const leftEnabled = !singlePane || activePane === "left";
+    const rightEnabled = !singlePane || activePane === "right";
+    const left = useDirectoryPane(initialRoot, queryFilter, globalSearchRoots, leftEnabled, leftSelection.focus);
+    const right = useDirectoryPane(initialRoot, queryFilter, globalSearchRoots, rightEnabled, rightSelection.focus);
     const panesRef = useRef<HTMLDivElement>(null);
     const browseContentRef = useRef<HTMLDivElement>(null);
     const previewResizerRef = useRef<HTMLButtonElement>(null);
@@ -379,15 +383,12 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
       currentWidth: number;
     } | null>(null);
     const previewWidthRef = useRef(clampPreviewWidth(previewWidth));
-    const leftListRef = useRef<VirtualDirectoryListHandle>(null);
-    const rightListRef = useRef<VirtualDirectoryListHandle>(null);
+    const leftListRef = useRef<DirectoryViewportHandle>(null);
+    const rightListRef = useRef<DirectoryViewportHandle>(null);
     const columnMenuRef = useRef<HTMLDivElement>(null);
     const contextMenuRef = useRef<HTMLDivElement>(null);
-    const [activePane, setActivePane] = useState<PaneId>("left");
     const [split, setSplit] = useState(true);
     const [searchBoth, setSearchBoth] = useState(false);
-    const [leftSelection, setLeftSelection] = useState(createSelectionState);
-    const [rightSelection, setRightSelection] = useState(createSelectionState);
     const marqueeBaselineRef = useRef<Record<PaneId, SelectionState>>({
       left: createSelectionState(),
       right: createSelectionState(),
@@ -395,7 +396,7 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
     const marqueeAdditiveRef = useRef<Record<PaneId, boolean>>({ left: false, right: false });
     const [internalClipboard, setInternalClipboard] = useState<FileClipboardState | null>(null);
     const clipboard = controlledClipboard === undefined ? internalClipboard : controlledClipboard;
-    const setClipboard = useCallback((value: FileClipboardState | null) => {
+    const setClipboard = useCallback<SetFileClipboard>((value) => {
       if (controlledClipboard === undefined) setInternalClipboard(value);
       onClipboardChange?.(value);
     }, [controlledClipboard, onClipboardChange]);
@@ -443,12 +444,6 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
     const selectedEntry = activeSelection.focus === null
       ? null
       : active.entryAt(activeSelection.focus) ?? null;
-    const selectedLeftEntry = leftSelection.focus === null
-      ? null
-      : left.entryAt(leftSelection.focus) ?? null;
-    const selectedRightEntry = rightSelection.focus === null
-      ? null
-      : right.entryAt(rightSelection.focus) ?? null;
     const selectedCount = activeSelection.positions.size;
     const comparisonSelection = useMemo<BrowseComparisonRequest | null>(() => {
       if (!visibleSplit || leftSelection.positions.size !== 1 || rightSelection.positions.size !== 1) return null;
@@ -810,10 +805,10 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
     }, [busy, formatNumber, onSuccess, refreshBoth, t]);
 
     const finishReport = useCallback(
-      (report: TransferReport, mode: TransferMode | "rename") => {
+      (report: TransferReport, sourceClipboard?: FileClipboardState) => {
         clearOrganizeUndo();
-        if (mode === "move" && report.outcome === "moved" && !report.sourceRetained) {
-          setClipboard(null);
+        if (sourceClipboard && report.outcome === "moved" && !report.sourceRetained) {
+          finishClipboardMove(setClipboard, sourceClipboard, []);
         }
         const operation = t(report.outcome === "skipped" ? "skipped" : report.outcome);
         const message = report.warning ?? t("operationDestination", { operation, destination: displayPath(report.destination) });
@@ -822,16 +817,17 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
         onSuccess(message);
         refreshBoth();
       },
-      [clearOrganizeUndo, onSuccess, refreshBoth, t],
+      [clearOrganizeUndo, onSuccess, refreshBoth, setClipboard, t],
     );
 
     const performTransfer = useCallback(
       async (
         source: string,
         destinationDirectory: string,
-        mode: TransferMode,
+        sourceClipboard: FileClipboardState,
         conflict: ConflictStrategy,
       ) => {
+        const mode = sourceClipboard.mode;
         if (busy) return;
         setBusy(true);
         setContextMenu(null);
@@ -844,10 +840,10 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
             setTransferTaskId,
           );
           setPendingConflict(null);
-          finishReport(report, mode);
+          finishReport(report, sourceClipboard);
         } catch (operationError) {
           if (conflict === "fail" && isConflict(operationError)) {
-            setPendingConflict({ kind: "transfer", source, destinationDirectory, mode });
+            setPendingConflict({ kind: "transfer", source, destinationDirectory, sourceClipboard });
           } else {
             setError(errorMessage(operationError, t("unableTransfer")));
           }
@@ -884,6 +880,28 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
       clearDropState();
     }, [cancelNativeDragTakeover, clearDropState]);
 
+    const startNativeDrag = useCallback(async (payload: ActiveFileDrag, mode: TransferMode) => {
+      const pane = payload.sourcePane === "left" ? left : right;
+      nativeDragStartedRef.current = true;
+      try {
+        // A range or Ctrl+A selection may span pages the grid has never read.
+        let paths = payload.sourcePaths;
+        if (paths.length !== payload.positions.length) {
+          paths = (await pane.resolveEntries(payload.positions)).map(entry => entry.path);
+        }
+        const { sessionId, query } = pane.getEntrySource();
+        if (activeDragRef.current !== payload) return;
+        if (sessionId !== payload.sourceSessionId || query !== payload.query || paths.length !== payload.positions.length) {
+          throw new Error(t("unableTransfer"));
+        }
+        await startDrag({ item: paths, icon: NATIVE_DRAG_ICON, mode }, fileDragEnd);
+      } catch (dragError) {
+        if (activeDragRef.current !== payload) return;
+        setError(errorMessage(dragError, t("unableTransfer")));
+        fileDragEnd();
+      }
+    }, [fileDragEnd, left, right, t]);
+
     const showDropTarget = useCallback((element: HTMLElement, status: TransferMode | "forbidden") => {
       if (dropHighlightRef.current !== element) {
         dropHighlightRef.current?.classList.remove("is-file-drop-target", "is-file-drop-forbidden");
@@ -902,7 +920,7 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
     ) => {
       const target = pane === "left" ? left : right;
       const selection = pane === "left" ? leftSelection : rightSelection;
-      const sourceSessionId = target.state.sessionId;
+      const { sessionId: sourceSessionId, query } = target.getEntrySource();
       if (sourceSessionId === null || !entryCanMutate(entry)) {
         event.preventDefault();
         return;
@@ -917,7 +935,7 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
         version: 1,
         sourceSessionId,
         sourcePane: pane,
-        query: target.search.query,
+        query,
         positions,
       };
       const sourcePaths = positions.flatMap((selectedPosition) => {
@@ -930,25 +948,19 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
         sourcePaths: sourcePaths.length > 0 ? sourcePaths : [entry.path],
       };
       rememberDragPoint(event);
-      const nativePaths = activeDragRef.current.sourcePaths;
+      const drag = activeDragRef.current;
       if (shouldStartNativeFileDrag()) {
         event.preventDefault();
-        nativeDragStartedRef.current = true;
-        void startDrag({
-          item: nativePaths,
-          icon: NATIVE_DRAG_ICON,
-          mode: event.ctrlKey ? "copy" : "move",
-        }, fileDragEnd).catch((dragError) => {
-          setError(errorMessage(dragError, t("unableTransfer")));
-          fileDragEnd();
-        });
+        void startNativeDrag(drag, event.ctrlKey ? "copy" : "move");
         return;
       }
       event.dataTransfer.effectAllowed = "copyMove";
       event.dataTransfer.setData(INTERNAL_FILE_DRAG_MIME, JSON.stringify(payload));
       event.dataTransfer.setData("text/plain", positions.length === 1 ? entry.name : t("itemCount", { count: formatNumber(positions.length) }));
-      event.dataTransfer.setData("text/uri-list", nativePaths.map(fileUri).join("\r\n"));
-    }, [fileDragEnd, formatNumber, handleSelect, left, leftSelection, rememberDragPoint, right, rightSelection, t]);
+      if (drag.sourcePaths.length === positions.length) {
+        event.dataTransfer.setData("text/uri-list", drag.sourcePaths.map(fileUri).join("\r\n"));
+      }
+    }, [formatNumber, handleSelect, left, leftSelection, rememberDragPoint, right, rightSelection, startNativeDrag, t]);
 
     const resolveActiveDrag = useCallback((event: DragEvent): ActiveFileDrag | null => {
       if (activeDragRef.current) return activeDragRef.current;
@@ -956,7 +968,8 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
       const payload = serialized ? parseInternalFileDrag(serialized) : null;
       if (!payload) return null;
       const source = payload.sourcePane === "left" ? left : right;
-      if (source.state.sessionId !== payload.sourceSessionId) return null;
+      const { sessionId, query } = source.getEntrySource();
+      if (sessionId !== payload.sourceSessionId || query !== payload.query) return null;
       const restored: ActiveFileDrag = {
         ...payload,
         sourceDirectory: source.state.path,
@@ -984,16 +997,8 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
           || (event.clientY >= window.innerHeight - 1 && lastPoint.y >= window.innerHeight - NATIVE_DRAG_EDGE_MARGIN));
       if (!isTauri() || !payload || payload.sourcePaths.length === 0 || nativeDragStartedRef.current || nativeDragTimerRef.current !== null || !outsideWindow || !recentlyApproachedEdge) return;
       const mode = event.ctrlKey ? "copy" : "move";
-      nativeDragStartedRef.current = true;
-      void startDrag({
-        item: payload.sourcePaths,
-        icon: NATIVE_DRAG_ICON,
-        mode,
-      }, fileDragEnd).catch((dragError) => {
-        setError(errorMessage(dragError, t("unableTransfer")));
-        fileDragEnd();
-      });
-    }, [fileDragEnd, t]);
+      void startNativeDrag(payload, mode);
+    }, [startNativeDrag]);
 
     const performSessionDrop = useCallback(async (
       payload: ActiveFileDrag,
@@ -1077,7 +1082,7 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
           const report = await renameEntry(source, newName, conflict);
           setRenameTarget(null);
           setPendingConflict(null);
-          finishReport(report, "rename");
+          finishReport(report);
         } catch (operationError) {
           if (conflict === "fail" && isConflict(operationError)) {
             setRenameTarget(null);
@@ -1117,47 +1122,30 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
         if (clipboard.entries.length === 1) {
           const entry = clipboard.entries[0];
           if (entry) {
-            await performTransfer(entry.path, destinationDirectory, clipboard.mode, "fail");
+            await performTransfer(entry.path, destinationDirectory, clipboard, "fail");
           }
           return;
         }
         if (busy) return;
         setBusy(true);
         setContextMenu(null);
-        const failed: DirectoryEntry[] = [];
-        let succeeded = 0;
         try {
-          for (const entry of clipboard.entries) {
-            try {
-              await transferEntry(
-                entry.path,
-                destinationDirectory,
-                clipboard.mode,
-                "fail",
-                setTransferTaskId,
-              );
-              succeeded += 1;
-            } catch {
-              failed.push(entry);
-            }
-          }
+          const report = await transferClipboardEntries(clipboard, destinationDirectory, setTransferTaskId);
           const operation = t(clipboard.mode === "copy" ? "copied" : "moved");
-          if (succeeded > 0) clearOrganizeUndo();
-          const summary = failed.length > 0
-            ? t("partialTransfer", { operation, count: formatNumber(succeeded), failed: formatNumber(failed.length) })
-            : t("transferredItems", { operation, count: formatNumber(succeeded) });
+          if (report.changedPaths.length > 0) clearOrganizeUndo();
+          const summary = report.retained.length > 0
+            ? t("partialTransfer", { operation, count: formatNumber(report.completed), failed: formatNumber(report.retained.length) })
+            : t("transferredItems", { operation, count: formatNumber(report.completed) });
           setNotice(summary);
-          setError(failed.length > 0 ? t("partialTransferError") : null);
+          setError(report.messages.join("\n") || (report.retained.length ? t("partialTransferError") : null));
           onSuccess(summary);
-          if (clipboard.mode === "move") {
-            setClipboard(failed.length > 0 ? { ...clipboard, entries: failed } : null);
-          }
+          finishClipboardMove(setClipboard, clipboard, report.retained);
           refreshBoth();
         } finally {
           setBusy(false);
         }
       },
-      [active.state.path, busy, clearOrganizeUndo, clipboard, formatNumber, onSuccess, performTransfer, refreshBoth, t],
+      [active.state.path, busy, clearOrganizeUndo, clipboard, formatNumber, onSuccess, performTransfer, refreshBoth, setClipboard, t],
     );
 
     const openEntry = useCallback(
@@ -1603,6 +1591,10 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
         void active.openPath(path);
       },
       navigatePane(pane, path) {
+        if (singlePane) {
+          void active.openPath(path);
+          return;
+        }
         setActivePane(pane);
         void (pane === "left" ? left : right).openPath(path);
       },
@@ -1747,6 +1739,59 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
       };
     }, [finishPreviewResize]);
 
+    function renderPane(side: PaneId) {
+      const pane = side === "left" ? left : right;
+      const selection = side === "left" ? leftSelection : rightSelection;
+      const listRef = side === "left" ? leftListRef : rightListRef;
+      const focusedEntry = selection.focus === null ? undefined : pane.entryAt(selection.focus);
+      const viewport: DirectoryViewportProps = {
+        totalEntries: pane.visibleTotalEntries,
+        status: pane.visibleStatus,
+        selectedPositions: selection.positions,
+        focusedPosition: selection.focus,
+        active: side === activePane,
+        entryAt: pane.entryAt,
+        onNeedRange: pane.ensureRange,
+        onSelect: (position, modifiers) => handleSelect(side, position, modifiers),
+        onClearSelection: () => clearSelection(side),
+        onMarqueeStart: (modifiers) => startMarquee(side, modifiers),
+        onMarqueeChange: (positions) => changeMarquee(side, positions),
+        onOpen: (entry) => openEntry(side, entry),
+        onActivate: () => setActivePane(side),
+        onScrollVelocity,
+        onContextMenu: (event, entry, position) => handleContextMenu(side, event, entry, position),
+        onFileDragStart: (event, entry, position) => fileDragStart(side, event, entry, position),
+        onFileDragEnd: fileDragEnd,
+        emptyLabel: pane.search.query.trim() ? t("noMatchingItems") : undefined,
+        hoverDelayMs,
+      };
+
+      return (
+        <section data-drop-directory={pane.state.path} className={`directory-pane${viewport.active ? " is-active" : ""}${presentation === "list" ? "" : " is-visual"}`}>
+          <div className="directory-pane-heading">
+            <strong>{side.toUpperCase()}</strong>
+            <div className="directory-pane-hierarchy" aria-label={`${t(side)} ${t("directoryContents")}`}>
+              <button className="pane-hierarchy-button" type="button" title={t("up")} aria-label={`${t(side)}: ${t("parentFolder")}`}
+                disabled={!pane.state.parent} onClick={() => { setActivePane(side); pane.up(); }}><ArrowUp size={14} /></button>
+              <button className="pane-hierarchy-button" type="button" title={t("openChildFolder")} aria-label={`${t(side)}: ${t("openChildFolder")}`}
+                disabled={focusedEntry?.kind !== "directory"} onClick={() => focusedEntry && openEntry(side, focusedEntry)}><ArrowDown size={14} /></button>
+            </div>
+            <span title={displayPath(pane.state.path)}>{directoryPathLabel(pane.state.path)}</span>
+            <small>{formatNumber(pane.visibleTotalEntries)}</small>
+          </div>
+          {presentation === "list" ? (
+            <>
+              <DirectoryColumnHeadings columns={columns} sortBy={sortBy} sortDirection={sortDirection} onSort={changeSort} />
+              <VirtualDirectoryList {...viewport} ref={listRef} columns={columns} />
+            </>
+          ) : (
+            <VirtualDirectoryGrid {...viewport} ref={listRef} presentation={presentation} tileWidth={gridTileWidth} onTileWidthChange={changeGridTileWidth} />
+          )}
+          {pane.visibleError ? <div className="pane-error">{pane.visibleError}</div> : null}
+        </section>
+      );
+    }
+
     return (
       <section className={`browse-workspace${operationsCollapsed ? " is-actions-collapsed" : ""}`} aria-label={t("fileBrowser")} hidden={!routeVisible} inert={!routeVisible}>
         {dropStatus ? (
@@ -1844,70 +1889,7 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
           className={visibleSplit ? "directory-panes has-resizer" : `directory-panes is-single is-${activePane}`}
           style={visibleSplit ? { gridTemplateColumns: `minmax(0, ${paneRatio}fr) 7px minmax(0, ${100 - paneRatio}fr)` } : undefined}
         >
-          <section data-drop-directory={left.state.path} className={`${activePane === "left" ? "directory-pane is-active" : "directory-pane"}${presentation === "list" ? "" : " is-visual"}`}>
-            <div className="directory-pane-heading">
-              <strong>LEFT</strong>
-              <div className="directory-pane-hierarchy" aria-label={`${t("left")} ${t("directoryContents")}`}>
-                <button className="pane-hierarchy-button" type="button" title={t("up")} aria-label={`${t("left")}: ${t("parentFolder")}`} disabled={!left.state.parent} onClick={() => { setActivePane("left"); left.up(); }}><ArrowUp size={14} /></button>
-                <button className="pane-hierarchy-button" type="button" title={t("openChildFolder")} aria-label={`${t("left")}: ${t("openChildFolder")}`} disabled={selectedLeftEntry?.kind !== "directory"} onClick={() => selectedLeftEntry && openEntry("left", selectedLeftEntry)}><ArrowDown size={14} /></button>
-              </div>
-              <span title={displayPath(left.state.path)}>{directoryPathLabel(left.state.path)}</span>
-              <small>{formatNumber(left.visibleTotalEntries)}</small>
-            </div>
-            {presentation === "list" ? <DirectoryColumnHeadings columns={columns} sortBy={sortBy} sortDirection={sortDirection} onSort={changeSort} /> : null}
-            {presentation === "list" ? (
-              <VirtualDirectoryList
-                ref={leftListRef}
-                totalEntries={left.visibleTotalEntries}
-                status={left.visibleStatus}
-                selectedPositions={leftSelection.positions}
-                focusedPosition={leftSelection.focus}
-                active={activePane === "left"}
-                columns={columns}
-                entryAt={left.entryAt}
-                onNeedRange={left.ensureRange}
-                onSelect={(position, modifiers) => handleSelect("left", position, modifiers)}
-                onClearSelection={() => clearSelection("left")}
-                onMarqueeStart={(modifiers) => startMarquee("left", modifiers)}
-                onMarqueeChange={(positions) => changeMarquee("left", positions)}
-                onOpen={(entry) => openEntry("left", entry)}
-                onActivate={() => setActivePane("left")}
-                onScrollVelocity={onScrollVelocity}
-                onContextMenu={(event, entry, position) => handleContextMenu("left", event, entry, position)}
-                onFileDragStart={(event, entry, position) => fileDragStart("left", event, entry, position)}
-                onFileDragEnd={fileDragEnd}
-                emptyLabel={left.search.query.trim() ? t("noMatchingItems") : undefined}
-                hoverDelayMs={hoverDelayMs}
-              />
-            ) : (
-              <VirtualDirectoryGrid
-                ref={leftListRef}
-                presentation={presentation}
-                totalEntries={left.visibleTotalEntries}
-                status={left.visibleStatus}
-                selectedPositions={leftSelection.positions}
-                focusedPosition={leftSelection.focus}
-                active={activePane === "left"}
-                entryAt={left.entryAt}
-                onNeedRange={left.ensureRange}
-                onSelect={(position, modifiers) => handleSelect("left", position, modifiers)}
-                onClearSelection={() => clearSelection("left")}
-                onMarqueeStart={(modifiers) => startMarquee("left", modifiers)}
-                onMarqueeChange={(positions) => changeMarquee("left", positions)}
-                onOpen={(entry) => openEntry("left", entry)}
-                onActivate={() => setActivePane("left")}
-                onScrollVelocity={onScrollVelocity}
-                onContextMenu={(event, entry, position) => handleContextMenu("left", event, entry, position)}
-                onFileDragStart={(event, entry, position) => fileDragStart("left", event, entry, position)}
-                onFileDragEnd={fileDragEnd}
-                emptyLabel={left.search.query.trim() ? t("noMatchingItems") : undefined}
-                hoverDelayMs={hoverDelayMs}
-                tileWidth={gridTileWidth}
-                onTileWidthChange={changeGridTileWidth}
-              />
-            )}
-            {left.visibleError ? <div className="pane-error">{left.visibleError}</div> : null}
-          </section>
+          {leftEnabled ? renderPane("left") : null}
           {visibleSplit ? (
             <button
               className="pane-resizer"
@@ -1944,70 +1926,7 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
               }}
             />
           ) : null}
-          <section data-drop-directory={right.state.path} className={`${activePane === "right" ? "directory-pane is-active" : "directory-pane"}${presentation === "list" ? "" : " is-visual"}`}>
-            <div className="directory-pane-heading">
-              <strong>RIGHT</strong>
-              <div className="directory-pane-hierarchy" aria-label={`${t("right")} ${t("directoryContents")}`}>
-                <button className="pane-hierarchy-button" type="button" title={t("up")} aria-label={`${t("right")}: ${t("parentFolder")}`} disabled={!right.state.parent} onClick={() => { setActivePane("right"); right.up(); }}><ArrowUp size={14} /></button>
-                <button className="pane-hierarchy-button" type="button" title={t("openChildFolder")} aria-label={`${t("right")}: ${t("openChildFolder")}`} disabled={selectedRightEntry?.kind !== "directory"} onClick={() => selectedRightEntry && openEntry("right", selectedRightEntry)}><ArrowDown size={14} /></button>
-              </div>
-              <span title={displayPath(right.state.path)}>{directoryPathLabel(right.state.path)}</span>
-              <small>{formatNumber(right.visibleTotalEntries)}</small>
-            </div>
-            {presentation === "list" ? <DirectoryColumnHeadings columns={columns} sortBy={sortBy} sortDirection={sortDirection} onSort={changeSort} /> : null}
-            {presentation === "list" ? (
-              <VirtualDirectoryList
-                ref={rightListRef}
-                totalEntries={right.visibleTotalEntries}
-                status={right.visibleStatus}
-                selectedPositions={rightSelection.positions}
-                focusedPosition={rightSelection.focus}
-                active={activePane === "right"}
-                columns={columns}
-                entryAt={right.entryAt}
-                onNeedRange={right.ensureRange}
-                onSelect={(position, modifiers) => handleSelect("right", position, modifiers)}
-                onClearSelection={() => clearSelection("right")}
-                onMarqueeStart={(modifiers) => startMarquee("right", modifiers)}
-                onMarqueeChange={(positions) => changeMarquee("right", positions)}
-                onOpen={(entry) => openEntry("right", entry)}
-                onActivate={() => setActivePane("right")}
-                onScrollVelocity={onScrollVelocity}
-                onContextMenu={(event, entry, position) => handleContextMenu("right", event, entry, position)}
-                onFileDragStart={(event, entry, position) => fileDragStart("right", event, entry, position)}
-                onFileDragEnd={fileDragEnd}
-                emptyLabel={right.search.query.trim() ? t("noMatchingItems") : undefined}
-                hoverDelayMs={hoverDelayMs}
-              />
-            ) : (
-              <VirtualDirectoryGrid
-                ref={rightListRef}
-                presentation={presentation}
-                totalEntries={right.visibleTotalEntries}
-                status={right.visibleStatus}
-                selectedPositions={rightSelection.positions}
-                focusedPosition={rightSelection.focus}
-                active={activePane === "right"}
-                entryAt={right.entryAt}
-                onNeedRange={right.ensureRange}
-                onSelect={(position, modifiers) => handleSelect("right", position, modifiers)}
-                onClearSelection={() => clearSelection("right")}
-                onMarqueeStart={(modifiers) => startMarquee("right", modifiers)}
-                onMarqueeChange={(positions) => changeMarquee("right", positions)}
-                onOpen={(entry) => openEntry("right", entry)}
-                onActivate={() => setActivePane("right")}
-                onScrollVelocity={onScrollVelocity}
-                onContextMenu={(event, entry, position) => handleContextMenu("right", event, entry, position)}
-                onFileDragStart={(event, entry, position) => fileDragStart("right", event, entry, position)}
-                onFileDragEnd={fileDragEnd}
-                emptyLabel={right.search.query.trim() ? t("noMatchingItems") : undefined}
-                hoverDelayMs={hoverDelayMs}
-                tileWidth={gridTileWidth}
-                onTileWidthChange={changeGridTileWidth}
-              />
-            )}
-            {right.visibleError ? <div className="pane-error">{right.visibleError}</div> : null}
-          </section>
+          {rightEnabled ? renderPane("right") : null}
         </div>
         {previewOpen ? (
           <button
@@ -2064,8 +1983,8 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
             {menuEntry?.kind === "file" ? <MenuButton icon={<AppWindow size={14} />} onClick={() => openEntryWith(menuEntry)}>{t("openWith")}</MenuButton> : null}
             {menuEntry?.kind === "directory" ? (
               <>
-                <MenuButton icon={<FolderInput size={14} />} onClick={() => { void left.openPath(menuEntry.path); setActivePane("left"); setContextMenu(null); }}>{t("openLeftPane")}</MenuButton>
-                <MenuButton icon={<FolderInput size={14} />} onClick={() => { void right.openPath(menuEntry.path); setActivePane("right"); setSplit(true); setContextMenu(null); }}>{t("openRightPane")}</MenuButton>
+                {!singlePane ? <MenuButton icon={<FolderInput size={14} />} onClick={() => { void left.openPath(menuEntry.path); setActivePane("left"); setContextMenu(null); }}>{t("openLeftPane")}</MenuButton> : null}
+                {!singlePane ? <MenuButton icon={<FolderInput size={14} />} onClick={() => { void right.openPath(menuEntry.path); setActivePane("right"); setSplit(true); setContextMenu(null); }}>{t("openRightPane")}</MenuButton> : null}
                 <MenuButton icon={<FolderInput size={14} />} onClick={() => beginOrganize(contextMenu.pane, menuEntry)}>{t("customOrganize")}</MenuButton>
               </>
             ) : null}
@@ -2175,7 +2094,7 @@ export const BrowseWorkspace = forwardRef<BrowseWorkspaceHandle, BrowseWorkspace
             <div className="conflict-actions">
               {(["skip", "keep_both", "replace"] as const).map((strategy) => (
                 <button className={strategy === "replace" ? "command-button is-danger" : "command-button"} type="button" disabled={busy} key={strategy} onClick={() => {
-                  if (pendingConflict.kind === "transfer") void performTransfer(pendingConflict.source, pendingConflict.destinationDirectory, pendingConflict.mode, strategy);
+                  if (pendingConflict.kind === "transfer") void performTransfer(pendingConflict.source, pendingConflict.destinationDirectory, pendingConflict.sourceClipboard, strategy);
                   else void performRename(pendingConflict.source, pendingConflict.newName, strategy);
                 }}>{t(strategy === "keep_both" ? "keepBoth" : strategy)}</button>
               ))}

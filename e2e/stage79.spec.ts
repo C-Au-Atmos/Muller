@@ -357,6 +357,9 @@ test("Duplicate rows use direct keep/discard decisions and groups open a detail 
   }).click();
   await expect(dialog.getByRole("button", { name: "Move 1 to Recycle Bin" })).toBeVisible();
   await expect(dialog).not.toContainText("D:\\Pictures\\copy-one.png");
+  await dialog.getByRole("button", { name: "Remove D:\\Pictures\\copy-two.png from cleanup" }).click();
+  await expect(dialog.getByRole("button", { name: "Move 0 to Recycle Bin" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeEnabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await page.locator(".duplicate-group-row").click();
@@ -381,4 +384,40 @@ test("Flow Border returns to idle as soon as a running Duplicate scan leaves its
 
   await page.getByRole("button", { name: "Browse", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-flow-state", "idle");
+});
+
+test("duplicate scan completion cannot replace a newer location edit", async ({ page }) => {
+  await installDesktopMock(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Duplicates", exact: true }).click();
+  const root = page.getByRole("textbox", { name: "Scan location" });
+  await root.fill("D:\\Alpha");
+  await root.press("Tab");
+  await root.fill("E:\\");
+  await root.press("Tab");
+  await expect(root).toHaveValue("E:\\Candidate");
+  await page.waitForTimeout(300);
+  await expect(root).toHaveValue("E:\\Candidate");
+});
+
+test("duplicate results and cleanup selection follow the owner through tab switches and closing", async ({ page }) => {
+  await installDesktopMock(page);
+  await page.goto("/");
+  const duplicates = page.getByRole("button", { name: "Duplicates", exact: true });
+  await duplicates.click();
+  await page.getByRole("button", { name: "Start duplicate scan" }).click();
+  await page.getByRole("button", { name: "Adopt suggestions" }).click();
+  await page.getByRole("button", { name: "Select confirmed DUP" }).click();
+  const review = page.getByRole("button", { name: "Review cleanup (2)" });
+  await expect(review).toBeEnabled();
+  await page.getByRole("button", { name: "New workspace tab" }).click();
+  await duplicates.click();
+  await expect(page.locator(".scan-status")).toHaveText("Ready");
+  await expect(page.locator(".duplicate-file-row")).toHaveCount(0);
+  await page.locator(".workspace-tabs [role=tab]").first().click();
+  await expect(review).toBeEnabled();
+  await expect(page.locator(".duplicate-file-row.is-selected")).toHaveCount(2);
+  await page.locator(".workspace-tabs .workspace-tab__close").first().click();
+  await expect(page.locator(".scan-status")).toHaveText("Ready");
+  await expect(page.locator(".duplicate-file-row")).toHaveCount(0);
 });

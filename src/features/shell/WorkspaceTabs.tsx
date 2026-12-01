@@ -1,7 +1,7 @@
 import { Folder, HardDrive, Plus, Trash2, X } from "lucide-react";
 import { useState, type DragEvent, type KeyboardEvent } from "react";
 
-import { isDriveRoot } from "../explorer/pathDisplay";
+import { isDriveRoot } from "../../core/files/pathDisplay";
 import { useAppI18n } from "../../i18n/i18n";
 import { SpecularButton } from "../../ui/react-bits/SpecularButton/SpecularButton";
 import type { WorkspaceTab } from "../../workspace/workspaceModel";

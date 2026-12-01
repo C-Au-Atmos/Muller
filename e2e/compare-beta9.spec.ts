@@ -1,5 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 
+interface ComparisonMockState {
+  starts: number;
+  cancelled: number[];
+  closed: number[];
+  pages: { filter: string; offset: number }[];
+  transfers: { source: string; destinationDirectory: string; mode: string }[];
+  hold: boolean;
+  slowAdded: boolean;
+  empty: boolean;
+}
+
 async function installComparisonMock(page: Page, initialMode: "browse" | "compare" = "compare") {
   await page.addInitScript((initialMode) => {
     const callbacks = new Map<number, (message: unknown) => void>();
@@ -7,7 +18,7 @@ async function installComparisonMock(page: Page, initialMode: "browse" | "compar
     let nextId = 0;
     const queries = new Map<number, string>();
     const held = new Map<number, { onmessage: (message: unknown) => void }>();
-    const state = { starts: 0, cancelled: [] as number[], closed: [] as number[], pages: [] as { filter: string; offset: number }[], hold: true, slowAdded: false, empty: false };
+    const state: ComparisonMockState = { starts: 0, cancelled: [], closed: [], pages: [], transfers: [], hold: true, slowAdded: false, empty: false };
     const root = "D:\\CompareLeft";
     const tab = (id: string, mode: string, path: string) => ({ id, mode, path, title: path, virtualLocation: null, presentation: "list", filter: { extensions: [], date: null }, split: true, activePane: "left", scrollAnchors: { left: 0, right: 0 } });
     window.localStorage.setItem("muller.workspace.v3", JSON.stringify({ version: 3, tabs: [tab("compare-owner", initialMode, root), tab("other", "browse", "D:\\Other")], activeTabId: "compare-owner", paneRatio: 50, previewWidth: 320, inspectorWidth: 256, favorites: [] }));
@@ -37,8 +48,14 @@ async function installComparisonMock(page: Page, initialMode: "browse" | "compar
         metadata: { currentWindow: { label: "main" } },
         transformCallback(callback?: (message: unknown) => void) { const id = ++callbackId; if (callback) callbacks.set(id, callback); return id; },
         unregisterCallback(id: number) { callbacks.delete(id); },
-        invoke(command: string, payload: { request?: { path?: string }; onEvent?: { onmessage: (message: unknown) => void }; sessionId?: number; taskId?: number; offset?: number; limit?: number; filter?: string; from?: number; direction?: number; query?: string }) {
+        invoke(command: string, payload: { request?: { path?: string; source?: string; destinationDirectory?: string; mode?: string; sessionId?: number; query?: string; positions?: number[] }; onEvent?: { onmessage: (message: unknown) => void }; sessionId?: number; taskId?: number; offset?: number; limit?: number; filter?: string; from?: number; direction?: number; query?: string }) {
           if (command === "plugin:window|is_maximized") return false;
+          if (command === "transfer_entry") {
+            const { source, destinationDirectory, mode } = payload.request ?? {};
+            if (!source || !destinationDirectory || !mode) throw Error("Missing transfer fields");
+            state.transfers.push({ source, destinationDirectory, mode });
+            return { source, destination: destinationDirectory + "\\" + source.split("\\").at(-1), outcome: mode === "copy" ? "copied" : "moved", replaced: false, warning: null, sourceRetained: mode === "copy" };
+          }
           if (command === "get_shell_locations") return [{ id: "profile", label: "Profile", path: root }];
           if (command === "list_logical_drives" || command === "list_directory_extensions") return [];
           if (command === "start_directory_query") {
@@ -51,12 +68,16 @@ async function installComparisonMock(page: Page, initialMode: "browse" | "compar
             });
             return { taskId: id };
           }
-          if (command === "read_directory_page" || command === "search_directory_page") {
-            const path = queries.get(payload.sessionId ?? 0) ?? root;
+          if (command === "read_directory_page" || command === "search_directory_page" || command === "resolve_directory_entries") {
+            const path = queries.get(payload.request?.sessionId ?? payload.sessionId ?? 0) ?? root;
+            const query = (payload.request?.query ?? payload.query ?? "").toLowerCase();
             const entries = [
               { path: `${path}\\sample.txt`, name: "sample.txt", kind: "file", extension: "txt", size: 10, modifiedUnixMs: 1000, hidden: false },
               { path: "D:\\CompareRight", name: "CompareRight", kind: "directory", extension: null, size: 0, modifiedUnixMs: 1000, hidden: false },
-            ].filter((entry) => command !== "search_directory_page" || entry.name.toLowerCase().includes((payload.query ?? "").toLowerCase()));
+            ].filter((entry) => entry.name.toLowerCase().includes(query));
+            if (command === "resolve_directory_entries") {
+              return (payload.request?.positions ?? []).flatMap((position) => entries[position] ?? []);
+            }
             return { sessionId: payload.sessionId, offset: 0, totalEntries: entries.length, entries };
           }
           if (command === "start_folder_diff") {
@@ -97,7 +118,7 @@ async function installComparisonMock(page: Page, initialMode: "browse" | "compar
   }, initialMode);
 }
 
-type TestWindow = typeof window & { __compareTest: { state: { starts: number; cancelled: number[]; closed: number[]; pages: { filter: string; offset: number }[]; hold: boolean; slowAdded: boolean; empty: boolean }; complete: () => void } };
+type TestWindow = typeof window & { __compareTest: { state: ComparisonMockState; complete: () => void } };
 async function state(page: Page) { return page.evaluate(() => (window as TestWindow).__compareTest.state); }
 async function startComparison(page: Page) {
   await page.goto("/");
@@ -248,4 +269,31 @@ test("hidden compare browser cannot consume other browser keyboard or keep previ
   await page.getByRole("button", { name: "Compare", exact: true }).click();
   await expect(workspace.locator(".directory-pane").first()).toHaveClass(/is-active/);
   await expect(workspace.locator(".preview-panel")).toBeVisible();
+});
+
+test("comparison results ignore clipboard shortcuts while browsing pastes to the active pane", async ({ page }) => {
+  await installComparisonMock(page);
+  await page.goto("/");
+  const workspace = page.locator(".compare-workspace:visible");
+  const panes = workspace.locator(".directory-pane");
+  await panes.first().getByText("sample.txt", { exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Copy", exact: true }).click();
+  await expect(workspace.getByRole("button", { name: "Paste", exact: true })).toBeEnabled();
+  await panes.nth(1).getByText("CompareRight", { exact: true }).dblclick();
+  await expect(panes.nth(1).locator(".directory-pane-heading > span")).toHaveAttribute("title", "D:\\CompareRight");
+  await workspace.locator(".compare-actions .is-primary").click();
+  await page.evaluate(() => (window as TestWindow).__compareTest.complete());
+  const results = workspace.getByRole("grid", { name: "Folder comparison results" });
+  await expect(results).toHaveAttribute("aria-rowcount", "300");
+  await results.focus();
+  await page.keyboard.press("Control+v");
+  expect((await state(page)).transfers).toEqual([]);
+
+  await workspace.getByRole("tab", { name: "Browse", exact: true }).click();
+  await expect(panes.nth(1)).toHaveClass(/is-active/);
+  await panes.nth(1).locator(".directory-list-viewport").focus();
+  await page.keyboard.press("Control+v");
+  await expect.poll(async () => (await state(page)).transfers).toEqual([
+    { source: "D:\\CompareLeft\\sample.txt", destinationDirectory: "D:\\CompareRight", mode: "copy" },
+  ]);
 });

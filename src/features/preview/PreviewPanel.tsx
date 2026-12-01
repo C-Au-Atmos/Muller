@@ -7,12 +7,12 @@ import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from
 
 import { useAppI18n, type TranslationKey } from "../../i18n/i18n";
 import { isImeCompositionEvent } from "../../input/imeInput";
-import { isRawImageExtension } from "../album/imageFormats";
+import { isRawImageExtension } from "../../core/files/imageFormats";
 import { formatBytes } from "../../ui/formatBytes";
-import { loadDirectoryStatistics, type DirectoryStatistics } from "../explorer/fileOperationsClient";
-import { displayPath } from "../explorer/pathDisplay";
-import type { DirectoryEntry } from "../explorer/types";
-import { useShellVisual } from "../explorer/useShellVisual";
+import { loadDirectoryStatistics, type DirectoryStatistics } from "../../core/files/fileOperationsClient";
+import { displayPath } from "../../core/files/pathDisplay";
+import type { DirectoryEntry } from "../../core/files/types";
+import { useShellVisual } from "../../core/files/useShellVisual";
 import type { FilePreview } from "./types";
 import { useFilePreview } from "./useFilePreview";
 import "./PreviewPanel.css";

@@ -1,16 +1,10 @@
-use std::{
-    cell::Cell,
-    collections::HashMap,
-    path::PathBuf,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
-    },
-};
+use crate::tasks::LatestTask;
+use std::{cell::Cell, path::PathBuf, sync::Arc};
 
-use muller_core::{
-    CancellationToken, DuplicateGroup, ProgressEvent, ScanConfig, ScanError, ScanStats,
-    SkippedFile, scan_cancellable_with_progress_and_groups,
+use muller_core::CancellationToken;
+use muller_core::dedup::{
+    DuplicateGroup, ProgressEvent, ScanConfig, ScanError, ScanStats, SkippedFile,
+    scan_cancellable_with_progress_and_groups,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{State, ipc::Channel};
@@ -89,47 +83,9 @@ pub enum DesktopScanEvent {
     },
 }
 
-#[derive(Debug, Default)]
-struct ScanManagerInner {
-    next_id: AtomicU64,
-    active: Mutex<HashMap<u64, CancellationToken>>,
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct ScanManager {
-    inner: Arc<ScanManagerInner>,
-}
-
-impl ScanManager {
-    fn begin(&self) -> (u64, CancellationToken) {
-        let task_id = self
-            .inner
-            .next_id
-            .fetch_add(1, Ordering::Relaxed)
-            .saturating_add(1);
-        let token = CancellationToken::default();
-        let mut active = lock_unpoisoned(&self.inner.active);
-        for previous in active.values() {
-            previous.cancel();
-        }
-        active.clear();
-        active.insert(task_id, token.clone());
-        (task_id, token)
-    }
-
-    fn cancel(&self, task_id: u64) -> bool {
-        let active = lock_unpoisoned(&self.inner.active);
-        if let Some(token) = active.get(&task_id) {
-            token.cancel();
-            true
-        } else {
-            false
-        }
-    }
-
-    fn finish(&self, task_id: u64) {
-        lock_unpoisoned(&self.inner.active).remove(&task_id);
-    }
+    task: Arc<LatestTask>,
 }
 
 #[tauri::command]
@@ -143,12 +99,12 @@ pub fn start_scan(
     }
 
     let manager = manager.inner().clone();
-    let (task_id, cancellation) = manager.begin();
+    let (task_id, cancellation) = manager.task.begin();
     tauri::async_runtime::spawn_blocking(move || {
         run_scan_task(task_id, request, &cancellation, |event| {
             on_event.send(event).is_ok()
         });
-        manager.finish(task_id);
+        manager.task.finish(task_id);
     });
 
     Ok(StartScanResponse { task_id })
@@ -158,7 +114,7 @@ pub fn start_scan(
 pub fn cancel_scan(manager: State<'_, ScanManager>, task_id: u64) -> CancelScanResponse {
     CancelScanResponse {
         task_id,
-        cancelled: manager.cancel(task_id),
+        cancelled: manager.task.cancel(task_id),
     }
 }
 
@@ -228,35 +184,30 @@ fn run_scan_task<F>(
     }
 }
 
-fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 const fn default_min_size() -> u64 {
     1
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::sync::lock_unpoisoned;
     use std::{fs, sync::Mutex};
 
     use tempfile::tempdir;
 
-    use super::{DesktopScanEvent, ScanManager, StartScanRequest, lock_unpoisoned, run_scan_task};
+    use super::{DesktopScanEvent, ScanManager, StartScanRequest, run_scan_task};
 
     #[test]
     fn starting_a_new_scan_cancels_and_retires_the_previous_token() {
         let manager = ScanManager::default();
-        let (first_id, first) = manager.begin();
-        let (second_id, second) = manager.begin();
+        let (first_id, first) = manager.task.begin();
+        let (second_id, second) = manager.task.begin();
 
         assert_ne!(first_id, second_id);
         assert!(first.is_cancelled());
         assert!(!second.is_cancelled());
-        assert!(!manager.cancel(first_id));
-        assert!(manager.cancel(second_id));
+        assert!(!manager.task.cancel(first_id));
+        assert!(manager.task.cancel(second_id));
     }
 
     #[test]
@@ -336,8 +287,8 @@ mod tests {
     fn event_envelope_is_camel_case_while_core_progress_stays_snake_case() {
         let value = serde_json::to_value(DesktopScanEvent::Progress {
             task_id: 11,
-            progress: muller_core::ProgressEvent {
-                phase: muller_core::ScanPhase::FullHashing,
+            progress: muller_core::dedup::ProgressEvent {
+                phase: muller_core::dedup::ScanPhase::FullHashing,
                 processed: 2,
                 total: Some(4),
                 candidate_files: 4,

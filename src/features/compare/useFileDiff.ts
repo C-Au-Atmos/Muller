@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { isPageLoaded, pagesForRange } from "../paging/pagedData";
-import { retainComparePage } from "./comparePageCache";
+import { pageEntryAt, pagesForRange, retainPage, type PageCache } from "../../core/paging/pagedData";
 
 import {
   cancelDiff,
@@ -31,7 +30,7 @@ export interface FileDiffState {
   sessionId: number | null;
   inspection: FilePairInspection | null;
   totalRows: number;
-  rows: ReadonlyMap<number, TextDiffRow>;
+  rows: PageCache<TextDiffRow>;
   binary: BinaryDiffRange | null;
   error: string | null;
 }
@@ -67,7 +66,7 @@ export function useFileDiff() {
         );
         if (generationRef.current !== generation || sessionRef.current !== sessionId) return;
         setState((current) => {
-          const rows = retainComparePage(current.rows, response.offset, response.rows, TEXT_PAGE_SIZE);
+          const rows = retainPage(current.rows, page, response.rows);
           return { ...current, rows, totalRows: response.totalRows };
         });
       } catch (error) {
@@ -175,7 +174,7 @@ export function useFileDiff() {
       if (sessionId === null || state.inspection?.kind !== "text") return;
       const generation = generationRef.current;
       for (const page of pagesForRange(startPosition, endPosition, TEXT_PAGE_SIZE)) {
-        if (!isPageLoaded(state.rows, page, TEXT_PAGE_SIZE)) {
+        if (!state.rows.has(page)) {
           void loadTextPage(sessionId, page, generation);
         }
       }
@@ -225,6 +224,6 @@ export function useFileDiff() {
     findDifference,
     ensureTextRange,
     readBinaryOffset,
-    rowAt: (position: number) => state.rows.get(position),
+    rowAt: (position: number) => pageEntryAt(state.rows, position, TEXT_PAGE_SIZE),
   };
 }

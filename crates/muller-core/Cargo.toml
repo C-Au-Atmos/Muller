@@ -1,7 +1,7 @@
 [package]
 name = "muller-core"
 version = "0.1.0"
-description = "Bounded-memory duplicate file discovery engine for Muller"
+description = "Shared file primitives and optional duplicate discovery engine for Muller"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -18,21 +18,40 @@ required-features = ["cli"]
 [[bench]]
 name = "funnel"
 harness = false
+required-features = ["dedup"]
+
+[[test]]
+name = "cli"
+required-features = ["cli"]
+
+[[test]]
+name = "dedup_scan"
+required-features = ["dedup"]
+
+[[example]]
+name = "stage79_benchmark"
+required-features = ["dedup"]
 
 [dependencies]
 anyhow = { version = "1", optional = true }
 blake3 = "1.8"
+chardetng = { version = "0.1", optional = true }
+encoding_rs = { version = "0.8", optional = true }
 clap = { version = "4.5", features = ["derive"], optional = true }
-rayon = "1.11"
-serde = { version = "1", features = ["derive"] }
+rayon = { version = "1.11", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
-thiserror = "2"
-walkdir = "2.5"
-xxhash-rust = { version = "0.8", features = ["xxh3"] }
+thiserror = { version = "2", optional = true }
+trash = { version = "5.2", optional = true }
+walkdir = { version = "2.5", optional = true }
+xxhash-rust = { version = "0.8", features = ["xxh3"], optional = true }
 
 [features]
 default = ["cli"]
-cli = ["dep:anyhow", "dep:clap", "dep:serde_json"]
+text = ["dep:chardetng", "dep:encoding_rs", "dep:serde", "dep:thiserror"]
+file-ops = ["dep:serde", "dep:thiserror", "dep:trash"]
+dedup = ["dep:serde", "dep:thiserror", "dep:rayon", "dep:walkdir", "dep:xxhash-rust"]
+cli = ["dedup", "dep:anyhow", "dep:clap", "dep:serde_json"]
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

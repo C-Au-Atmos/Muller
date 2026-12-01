@@ -1,12 +1,9 @@
-use std::{
-    collections::HashSet,
-    path::{Path, PathBuf},
-};
+use std::{collections::HashSet, path::PathBuf};
 
 use muller_core::CancellationToken;
 use serde::{Deserialize, Serialize};
 
-use crate::{MutationError, MutationPolicy, fingerprint_file, parse_hash_hex};
+use crate::{MutationError, MutationPolicy, Recycler, fingerprint_file, parse_hash_hex};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -28,19 +25,6 @@ pub struct RecycleFailure {
 pub struct RecycleReport {
     pub recycled: Vec<PathBuf>,
     pub failures: Vec<RecycleFailure>,
-}
-
-pub trait Recycler: Send + Sync {
-    fn recycle(&self, path: &Path) -> Result<(), String>;
-}
-
-#[derive(Debug, Clone, Copy, Default)]
-pub struct SystemRecycler;
-
-impl Recycler for SystemRecycler {
-    fn recycle(&self, path: &Path) -> Result<(), String> {
-        trash::delete(path).map_err(|error| error.to_string())
-    }
 }
 
 pub fn recycle_candidates(
@@ -67,7 +51,12 @@ pub fn recycle_candidates(
                     message: "the same file was selected more than once".to_owned(),
                 });
             }
-            let links = hard_link_count(&path)?;
+            let links = muller_core::identity::hard_link_count(&path).map_err(|source| {
+                MutationError::Io {
+                    path: path.clone(),
+                    source,
+                }
+            })?;
             if links > 1 {
                 return Err(MutationError::HardLinkedFile { path, links });
             }
@@ -101,52 +90,6 @@ pub fn recycle_candidates(
         }
     }
     Ok(report)
-}
-
-#[cfg(windows)]
-fn hard_link_count(path: &Path) -> Result<u64, MutationError> {
-    use std::{fs::File, mem::MaybeUninit, os::windows::io::AsRawHandle as _};
-
-    use windows_sys::Win32::Storage::FileSystem::{
-        BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
-    };
-
-    let file = File::open(path).map_err(|source| MutationError::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    let mut information = MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::zeroed();
-    // SAFETY: the file handle is valid for the call and the output is read only on success.
-    let succeeded = unsafe {
-        GetFileInformationByHandle(file.as_raw_handle().cast(), information.as_mut_ptr())
-    };
-    if succeeded == 0 {
-        return Err(MutationError::Io {
-            path: path.to_path_buf(),
-            source: std::io::Error::last_os_error(),
-        });
-    }
-    // SAFETY: Windows reported that it initialized the output structure.
-    Ok(u64::from(
-        unsafe { information.assume_init() }.nNumberOfLinks,
-    ))
-}
-
-#[cfg(unix)]
-fn hard_link_count(path: &Path) -> Result<u64, MutationError> {
-    use std::os::unix::fs::MetadataExt as _;
-
-    std::fs::metadata(path)
-        .map(|metadata| metadata.nlink())
-        .map_err(|source| MutationError::Io {
-            path: path.to_path_buf(),
-            source,
-        })
-}
-
-#[cfg(not(any(windows, unix)))]
-fn hard_link_count(_path: &Path) -> Result<u64, MutationError> {
-    Ok(1)
 }
 
 #[cfg(test)]

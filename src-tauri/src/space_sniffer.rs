@@ -1,12 +1,11 @@
+use crate::tasks::LatestTask;
+use muller_core::metadata::{is_link_or_reparse_point, modified_unix_ms};
 use std::{
     collections::HashMap,
     fs,
     path::PathBuf,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
-    },
-    time::{Duration, Instant, UNIX_EPOCH},
+    sync::Arc,
+    time::{Duration, Instant},
 };
 
 use muller_core::CancellationToken;
@@ -123,46 +122,9 @@ pub enum SpaceScanEvent {
     },
 }
 
-#[derive(Debug, Default)]
-struct SpaceSnifferInner {
-    next_id: AtomicU64,
-    active: Mutex<HashMap<u64, CancellationToken>>,
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct SpaceSnifferManager {
-    inner: Arc<SpaceSnifferInner>,
-}
-
-impl SpaceSnifferManager {
-    fn begin(&self) -> (u64, CancellationToken) {
-        let id = self
-            .inner
-            .next_id
-            .fetch_add(1, Ordering::Relaxed)
-            .saturating_add(1);
-        let token = CancellationToken::default();
-        let mut active = lock_unpoisoned(&self.inner.active);
-        for previous in active.values() {
-            previous.cancel();
-        }
-        active.clear();
-        active.insert(id, token.clone());
-        (id, token)
-    }
-    fn cancel(&self, task_id: u64) -> bool {
-        let active = lock_unpoisoned(&self.inner.active);
-        active
-            .get(&task_id)
-            .map(|token| {
-                token.cancel();
-                true
-            })
-            .unwrap_or(false)
-    }
-    fn finish(&self, task_id: u64) {
-        lock_unpoisoned(&self.inner.active).remove(&task_id);
-    }
+    task: Arc<LatestTask>,
 }
 
 #[tauri::command]
@@ -172,12 +134,12 @@ pub fn start_space_scan(
     on_event: Channel<SpaceScanEvent>,
 ) -> Result<StartSpaceScanResponse, String> {
     let manager = manager.inner().clone();
-    let (task_id, cancellation) = manager.begin();
+    let (task_id, cancellation) = manager.task.begin();
     tauri::async_runtime::spawn_blocking(move || {
         run_cached_space_scan(task_id, request, &cancellation, |event| {
             on_event.send(event).is_ok()
         });
-        manager.finish(task_id);
+        manager.task.finish(task_id);
     });
     Ok(StartSpaceScanResponse { task_id })
 }
@@ -189,7 +151,7 @@ pub fn cancel_space_scan(
 ) -> CancelSpaceScanResponse {
     CancelSpaceScanResponse {
         task_id,
-        cancelled: manager.cancel(task_id),
+        cancelled: manager.task.cancel(task_id),
     }
 }
 
@@ -302,7 +264,7 @@ fn run_cached_space_scan<F>(
     let validation = fs::symlink_metadata(&request.root)
         .map_err(|error| format!("cannot inspect {}: {error}", request.root.display()))
         .and_then(|metadata| {
-            if is_link_or_reparse(&metadata) || !metadata.is_dir() {
+            if is_link_or_reparse_point(&metadata) || !metadata.is_dir() {
                 Err(format!("{} is not a directory", request.root.display()))
             } else {
                 Ok(())
@@ -526,7 +488,7 @@ fn run_space_scan_task<F>(
                                 continue;
                             }
                         };
-                        if is_link_or_reparse(&metadata) {
+                        if is_link_or_reparse_point(&metadata) {
                             continue;
                         }
                         let kind = if metadata.is_dir() {
@@ -620,36 +582,10 @@ fn run_space_scan_task<F>(
     });
 }
 
-fn modified_unix_ms(metadata: &fs::Metadata) -> Option<u64> {
-    metadata
-        .modified()
-        .ok()?
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|duration| u64::try_from(duration.as_millis()).ok())
-}
-
-fn is_link_or_reparse(metadata: &fs::Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        metadata.file_attributes() & 0x400 != 0
-    }
-    #[cfg(not(windows))]
-    {
-        metadata.file_type().is_symlink()
-    }
-}
-
-fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sync::lock_unpoisoned;
     use std::{fs, sync::Mutex};
     use tempfile::tempdir;
 
@@ -1145,8 +1081,8 @@ mod tests {
     #[test]
     fn manager_cancels_previous_task() {
         let manager = SpaceSnifferManager::default();
-        let (first, token) = manager.begin();
-        let (second, _) = manager.begin();
+        let (first, token) = manager.task.begin();
+        let (second, _) = manager.task.begin();
         assert_ne!(first, second);
         assert!(token.is_cancelled());
     }
@@ -1171,8 +1107,8 @@ mod tests {
             [SpaceScanEvent::Error { task_id: 1, .. }]
         ));
         let manager = SpaceSnifferManager::default();
-        let (old_id, cancelled) = manager.begin();
-        let (new_id, current) = manager.begin();
+        let (old_id, cancelled) = manager.task.begin();
+        let (new_id, current) = manager.task.begin();
         events.clear();
         run_cached_space_scan(old_id, request(), &cancelled, |event| {
             events.push(event);
@@ -1181,9 +1117,9 @@ mod tests {
         assert!(
             matches!(&events[..], [SpaceScanEvent::Cancelled { task_id }] if *task_id == old_id)
         );
-        manager.finish(old_id);
+        manager.task.finish(old_id);
         assert!(!current.is_cancelled());
-        assert!(manager.cancel(new_id));
+        assert!(manager.task.cancel(new_id));
     }
 
     #[test]

@@ -153,7 +153,7 @@ test("Stage 7 V5 shell, GradientText, tabs, rails, filters, and views are integr
   await page.getByRole("button", { name: "Large icons" }).click();
   await expect(page.locator(".directory-grid-viewport.is-cubes-grid")).toHaveCount(2);
   await page.getByRole("button", { name: /Album/ }).click();
-  await expect(page.locator(".directory-grid-viewport.is-album")).toHaveCount(2);
+  await expect(page.locator(".directory-grid-viewport.is-album")).toHaveCount(1);
   await expect(page.locator(".directory-pane:visible")).toHaveCount(1);
 
   await page.locator(".brand-lockup").click();

@@ -8,10 +8,10 @@ import { useAppI18n, type TranslationKey } from "../../i18n/i18n";
 import { SpecularButton } from "../../ui/react-bits/SpecularButton/SpecularButton";
 import type { WorkspaceMode } from "../../workspace/workspaceModel";
 import { formatBytes } from "../../ui/formatBytes";
-import { EntryPropertiesDialog, MenuButton } from "../explorer/ExplorerOverlays";
-import { displayPath } from "../explorer/pathDisplay";
-import type { DirectoryEntry, FileClipboardState, TransferMode } from "../explorer/types";
-import { useDirectoryPane } from "../explorer/useDirectoryPane";
+import { EntryPropertiesDialog, MenuButton } from "../../ui/files/FileDialogs";
+import { displayPath } from "../../core/files/pathDisplay";
+import type { DirectoryEntry, FileClipboardState, TransferMode } from "../../core/files/types";
+import { useDirectoryPane } from "../../core/files/useDirectoryPane";
 
 interface HomeDashboardProps {
   currentPath: string;

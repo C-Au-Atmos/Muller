@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { formatBytes } from "../../ui/formatBytes";
 import { useAppI18n } from "../../i18n/i18n";
-import { displayPath } from "./pathDisplay";
+import { displayPath } from "../../core/files/pathDisplay";
 import { listLogicalDrives, type LogicalDrive } from "../shell/windowsNavigationClient";
 
 interface ThisPcWorkspaceProps {

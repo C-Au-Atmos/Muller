@@ -1,12 +1,12 @@
+use crate::sessions::Sessions;
+use crate::sync::lock_unpoisoned;
+use muller_core::metadata::modified_unix_ms;
 use std::{
     collections::{BTreeMap, HashMap},
     fs,
     path::{Path, PathBuf},
-    sync::{
-        Arc, Condvar, Mutex,
-        atomic::{AtomicU64, Ordering},
-    },
-    time::{Duration, Instant, UNIX_EPOCH},
+    sync::{Arc, Condvar, Mutex},
+    time::{Duration, Instant},
 };
 
 use muller_core::CancellationToken;
@@ -260,9 +260,7 @@ struct SearchIndexSlot {
 
 #[derive(Debug, Default)]
 struct ExplorerManagerInner {
-    next_id: AtomicU64,
-    active: Mutex<HashMap<u64, CancellationToken>>,
-    sessions: Mutex<HashMap<u64, Arc<DirectorySession>>>,
+    sessions: Sessions<Arc<DirectorySession>>,
     search_indexes: Mutex<HashMap<String, Arc<SearchIndexSlot>>>,
 }
 
@@ -272,37 +270,19 @@ pub struct ExplorerManager {
 }
 
 impl ExplorerManager {
-    fn begin(&self) -> (u64, CancellationToken) {
-        let task_id = self
-            .inner
-            .next_id
-            .fetch_add(1, Ordering::Relaxed)
-            .saturating_add(1);
-        let cancellation = CancellationToken::default();
-        lock_unpoisoned(&self.inner.active).insert(task_id, cancellation.clone());
-        (task_id, cancellation)
-    }
-
-    fn cancel(&self, task_id: u64) -> bool {
-        let cancelled =
-            if let Some(cancellation) = lock_unpoisoned(&self.inner.active).get(&task_id) {
-                cancellation.cancel();
-                true
-            } else {
-                false
-            };
-        let closed = lock_unpoisoned(&self.inner.sessions)
-            .remove(&task_id)
-            .is_some();
-        cancelled || closed
-    }
-
-    fn finish(&self, task_id: u64) {
-        lock_unpoisoned(&self.inner.active).remove(&task_id);
-    }
-
-    fn store(&self, session_id: u64, session: DirectorySession) {
-        lock_unpoisoned(&self.inner.sessions).insert(session_id, Arc::new(session));
+    fn publish(&self, task_id: u64, session: DirectorySession) -> DirectoryEvent {
+        let ready = DirectoryEvent::Ready {
+            task_id,
+            session_id: task_id,
+            parent: directory_parent(&session.path),
+            path: session.path.clone(),
+            total_entries: session.entries.len(),
+        };
+        if self.inner.sessions.complete(task_id, Arc::new(session)) {
+            ready
+        } else {
+            DirectoryEvent::Cancelled { task_id }
+        }
     }
 
     fn search_index(
@@ -361,10 +341,11 @@ impl ExplorerManager {
         filter_search_index(request, &index, cancellation)
     }
 
-    fn close(&self, session_id: u64) -> bool {
-        lock_unpoisoned(&self.inner.sessions)
-            .remove(&session_id)
-            .is_some()
+    fn session(&self, id: u64) -> Result<Arc<DirectorySession>, String> {
+        self.inner
+            .sessions
+            .get(id)
+            .ok_or_else(|| format!("directory session {id} was not found"))
     }
 
     fn page(
@@ -373,10 +354,7 @@ impl ExplorerManager {
         offset: usize,
         limit: usize,
     ) -> Result<DirectoryPageResponse, String> {
-        let session = lock_unpoisoned(&self.inner.sessions)
-            .get(&session_id)
-            .cloned()
-            .ok_or_else(|| format!("directory session {session_id} was not found"))?;
+        let session = self.session(session_id)?;
         let total_entries = session.entries.len();
         let start = offset.min(total_entries);
         let end = start
@@ -401,10 +379,7 @@ impl ExplorerManager {
         offset: usize,
         limit: usize,
     ) -> Result<DirectorySearchPageResponse, String> {
-        let session = lock_unpoisoned(&self.inner.sessions)
-            .get(&session_id)
-            .cloned()
-            .ok_or_else(|| format!("directory session {session_id} was not found"))?;
+        let session = self.session(session_id)?;
         let query = query.trim().to_lowercase();
         let limit = limit.clamp(1, MAX_DIRECTORY_PAGE_SIZE);
         let mut total_entries = 0_usize;
@@ -431,10 +406,7 @@ impl ExplorerManager {
         &self,
         request: &ResolveDirectoryEntriesRequest,
     ) -> Result<Vec<DirectoryEntry>, String> {
-        let session = lock_unpoisoned(&self.inner.sessions)
-            .get(&request.session_id)
-            .cloned()
-            .ok_or_else(|| format!("directory session {} was not found", request.session_id))?;
+        let session = self.session(request.session_id)?;
         let requested = request
             .positions
             .iter()
@@ -477,10 +449,7 @@ impl ExplorerManager {
         start_after: Option<usize>,
         query: &str,
     ) -> Result<Option<LocatedDirectoryEntry>, String> {
-        let session = lock_unpoisoned(&self.inner.sessions)
-            .get(&session_id)
-            .cloned()
-            .ok_or_else(|| format!("directory session {session_id} was not found"))?;
+        let session = self.session(session_id)?;
         let prefix = prefix.trim().to_lowercase();
         if prefix.is_empty() {
             return Ok(None);
@@ -526,31 +495,18 @@ pub fn start_directory_query(
     on_event: Channel<DirectoryEvent>,
 ) -> StartDirectoryResponse {
     let manager = manager.inner().clone();
-    let (task_id, cancellation) = manager.begin();
+    let (task_id, cancellation) = manager.inner.sessions.begin();
     tauri::async_runtime::spawn_blocking(move || {
         if on_event.send(DirectoryEvent::Started { task_id }).is_err() {
             cancellation.cancel();
         }
         match build_directory_session(&request.path, request.filter.as_ref(), &cancellation) {
-            Ok(session) if !cancellation.is_cancelled() => {
-                let path = session.path.clone();
-                let parent = directory_parent(&path);
-                let total_entries = session.entries.len();
-                manager.store(task_id, session);
-                if on_event
-                    .send(DirectoryEvent::Ready {
-                        task_id,
-                        session_id: task_id,
-                        path,
-                        parent,
-                        total_entries,
-                    })
-                    .is_err()
-                {
-                    manager.close(task_id);
+            Ok(session) => {
+                if on_event.send(manager.publish(task_id, session)).is_err() {
+                    manager.inner.sessions.close(task_id);
                 }
             }
-            Ok(_) | Err(DirectoryBuildError::Cancelled) => {
+            Err(DirectoryBuildError::Cancelled) => {
                 let _ = on_event.send(DirectoryEvent::Cancelled { task_id });
             }
             Err(error) => {
@@ -560,7 +516,7 @@ pub fn start_directory_query(
                 });
             }
         }
-        manager.finish(task_id);
+        manager.inner.sessions.finish(task_id);
     });
     StartDirectoryResponse { task_id }
 }
@@ -574,7 +530,7 @@ pub fn start_directory_search(
 ) -> StartDirectoryResponse {
     let manager = manager.inner().clone();
     let indexer = indexer.inner().clone();
-    let (task_id, cancellation) = manager.begin();
+    let (task_id, cancellation) = manager.inner.sessions.begin();
     let root_count = request.roots.len();
     let query_length = request.query.chars().count();
     let indexed = request.indexed;
@@ -612,30 +568,20 @@ pub fn start_directory_search(
             build_search_session(&request, &cancellation)
         };
         match result {
-            Ok(session) if !cancellation.is_cancelled() => {
-                let path = session.path.clone();
-                let parent = directory_parent(&path);
-                let total_entries = session.entries.len();
-                log::debug!(
-                    target: "muller::search",
-                    "event=search.native_ready task_id={task_id} result_count={total_entries} duration_ms={}",
-                    started_at.elapsed().as_millis()
-                );
-                manager.store(task_id, session);
-                if on_event
-                    .send(DirectoryEvent::Ready {
-                        task_id,
-                        session_id: task_id,
-                        path,
-                        parent,
-                        total_entries,
-                    })
-                    .is_err()
-                {
-                    manager.close(task_id);
+            Ok(session) => {
+                let event = manager.publish(task_id, session);
+                if let DirectoryEvent::Ready { total_entries, .. } = &event {
+                    log::debug!(
+                        target: "muller::search",
+                        "event=search.native_ready task_id={task_id} result_count={total_entries} duration_ms={}",
+                        started_at.elapsed().as_millis()
+                    );
+                }
+                if on_event.send(event).is_err() {
+                    manager.inner.sessions.close(task_id);
                 }
             }
-            Ok(_) | Err(DirectoryBuildError::Cancelled) => {
+            Err(DirectoryBuildError::Cancelled) => {
                 log::debug!(
                     target: "muller::search",
                     "event=search.native_cancelled task_id={task_id} duration_ms={}",
@@ -655,7 +601,7 @@ pub fn start_directory_search(
                 });
             }
         }
-        manager.finish(task_id);
+        manager.inner.sessions.finish(task_id);
     });
     StartDirectoryResponse { task_id }
 }
@@ -692,7 +638,7 @@ pub fn cancel_directory_query(
 ) -> CancelDirectoryResponse {
     let response = CancelDirectoryResponse {
         task_id,
-        cancelled: manager.cancel(task_id),
+        cancelled: manager.inner.sessions.cancel(task_id),
     };
     log::debug!(
         target: "muller::search",
@@ -753,7 +699,7 @@ pub fn locate_directory_entry(
 
 #[tauri::command]
 pub fn close_directory_session(manager: State<'_, ExplorerManager>, session_id: u64) -> bool {
-    manager.close(session_id)
+    manager.inner.sessions.close(session_id)
 }
 
 #[tauri::command]
@@ -1534,15 +1480,6 @@ fn entry_kind_order(kind: DirectoryEntryKind) -> u8 {
     }
 }
 
-fn modified_unix_ms(metadata: &fs::Metadata) -> Option<u64> {
-    metadata
-        .modified()
-        .ok()?
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|duration| u64::try_from(duration.as_millis()).ok())
-}
-
 #[cfg(windows)]
 fn is_hidden(_name: &str, metadata: &fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt as _;
@@ -1553,12 +1490,6 @@ fn is_hidden(_name: &str, metadata: &fs::Metadata) -> bool {
 #[cfg(not(windows))]
 fn is_hidden(name: &str, _metadata: &fs::Metadata) -> bool {
     name.starts_with('.')
-}
-
-fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 #[cfg(test)]
@@ -1586,7 +1517,7 @@ mod tests {
             entry.metadata_pending = true;
         }
         let manager = ExplorerManager::default();
-        manager.store(77, session);
+        manager.inner.sessions.store(77, session.into());
         fs::write(first, "first updated").unwrap();
         let page = manager.page(77, 0, 1).unwrap();
         assert_eq!(page.entries[0].size, 13);
@@ -1608,7 +1539,7 @@ mod tests {
             .expect("directory session");
         assert_eq!(session.entries[0].kind, DirectoryEntryKind::Directory);
         assert_eq!(session.entries[1].name, "a.txt");
-        manager.store(7, session);
+        manager.inner.sessions.store(7, session.into());
 
         let page = manager.page(7, 1, 1).expect("page");
         assert_eq!(page.total_entries, 3);
@@ -1628,14 +1559,28 @@ mod tests {
     }
 
     #[test]
+    fn cancelling_a_directory_query_before_publication_discards_the_built_session() {
+        let fixture = tempdir().unwrap();
+        let manager = ExplorerManager::default();
+        let (id, token) = manager.inner.sessions.begin();
+        let session = build_directory_session(fixture.path(), None, &token).unwrap();
+        assert!(manager.inner.sessions.cancel(id));
+        assert!(
+            matches!(manager.publish(id, session), super::DirectoryEvent::Cancelled { task_id } if task_id == id)
+        );
+        manager.inner.sessions.finish(id);
+        assert!(manager.page(id, 0, 2).is_err());
+    }
+
+    #[test]
     fn cancelling_a_completed_task_closes_its_session() {
         let fixture = tempdir().expect("fixture");
         let manager = ExplorerManager::default();
         let session = build_directory_session(fixture.path(), None, &Default::default())
             .expect("directory session");
-        manager.store(22, session);
+        manager.inner.sessions.store(22, session.into());
 
-        assert!(manager.cancel(22));
+        assert!(manager.inner.sessions.cancel(22));
         assert!(manager.page(22, 0, 1).is_err());
     }
 
@@ -1648,7 +1593,7 @@ mod tests {
         let manager = ExplorerManager::default();
         let session = build_directory_session(fixture.path(), None, &Default::default())
             .expect("directory session");
-        manager.store(31, session);
+        manager.inner.sessions.store(31, session.into());
 
         let first = manager.search(31, "ALPHA", 0, 1).expect("first page");
         assert_eq!(first.total_entries, 2);
@@ -1706,7 +1651,7 @@ mod tests {
         let manager = ExplorerManager::default();
         let session = build_directory_session(fixture.path(), None, &Default::default())
             .expect("directory session");
-        manager.store(41, session);
+        manager.inner.sessions.store(41, session.into());
 
         let first = manager
             .locate(41, "al", None, "")
@@ -1742,7 +1687,7 @@ mod tests {
         let manager = ExplorerManager::default();
         let session = build_directory_session(fixture.path(), None, &Default::default())
             .expect("directory session");
-        manager.store(42, session);
+        manager.inner.sessions.store(42, session.into());
 
         let direct = manager
             .locate(42, "cs", None, "")
@@ -1858,7 +1803,7 @@ mod tests {
         }
         let manager = ExplorerManager::default();
         let session = build_directory_session(fixture.path(), None, &Default::default()).unwrap();
-        manager.store(81, session);
+        manager.inner.sessions.store(81, session.into());
         let first = manager.page(81, 0, 512).unwrap();
         let second = manager.page(81, 512, 512).unwrap();
         assert_eq!(first.entries.first().unwrap().name, "1.txt");

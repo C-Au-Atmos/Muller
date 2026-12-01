@@ -22,74 +22,28 @@ import {
   useRef,
   useState,
   type UIEvent,
-  type DragEvent as ReactDragEvent,
-  type MouseEvent as ReactMouseEvent,
 } from "react";
 
 import { formatBytes } from "../../ui/formatBytes";
 import { pointerFollowTransition, selectionTransition } from "../../animation/springPresets";
 import { useAppI18n, type I18nValue } from "../../i18n/i18n";
-import type { SelectionModifiers } from "../selection/selectionModel";
 import { useMarqueeSelection } from "../selection/useMarqueeSelection";
 import { createRetargetableScrollController, revealScrollTarget } from "./scrollReveal";
-import { useShellVisual } from "./useShellVisual";
+import { useShellVisual } from "../../core/files/useShellVisual";
 import {
   DEFAULT_DIRECTORY_COLUMNS,
   directoryColumnTemplate,
   type DirectoryListColumn,
 } from "./directoryColumns";
-import type { DirectoryEntry, DirectoryStatus } from "./types";
+import type { DirectoryViewportHandle, DirectoryViewportProps } from "./directoryViewport";
+import type { DirectoryEntry } from "../../core/files/types";
 
 const ROW_HEIGHT = 32;
 const OVERSCAN = 8;
 const MIN_BLANK_SPACE = 112;
 
-export type DirectoryNavigationDirection =
-  | "up"
-  | "down"
-  | "left"
-  | "right"
-  | "pageUp"
-  | "pageDown";
-
-export interface VirtualDirectoryListHandle {
-  scrollToPosition: (position: number) => void;
-  focus: () => void;
-  navigationTarget: (
-    position: number | null,
-    direction: DirectoryNavigationDirection,
-  ) => number;
-}
-
-interface VirtualDirectoryListProps {
-  totalEntries: number;
-  status: DirectoryStatus;
-  selectedPositions: ReadonlySet<number>;
-  focusedPosition: number | null;
-  active: boolean;
+interface VirtualDirectoryListProps extends DirectoryViewportProps {
   columns?: readonly DirectoryListColumn[];
-  entryAt: (position: number) => DirectoryEntry | undefined;
-  onNeedRange: (start: number, end: number) => void;
-  onSelect: (position: number, modifiers: SelectionModifiers) => void;
-  onClearSelection: () => void;
-  onMarqueeStart: (modifiers: SelectionModifiers) => void;
-  onMarqueeChange: (positions: ReadonlySet<number>) => void;
-  onOpen: (entry: DirectoryEntry) => void;
-  onActivate: () => void;
-  onScrollVelocity: (velocity: number) => void;
-  onContextMenu?: (
-    event: ReactMouseEvent<HTMLElement>,
-    entry: DirectoryEntry | null,
-    position: number | null,
-  ) => void;
-  onFileDragStart?: (
-    event: ReactDragEvent<HTMLElement>,
-    entry: DirectoryEntry,
-    position: number,
-  ) => void;
-  onFileDragEnd?: () => void;
-  emptyLabel?: string;
-  hoverDelayMs?: number;
 }
 
 const IMAGE_EXTENSIONS = new Set(["avif", "bmp", "gif", "heic", "ico", "jpeg", "jpg", "png", "svg", "webp"]);
@@ -147,7 +101,7 @@ function DirectoryEntryIcon({ entry }: { entry: DirectoryEntry }) {
 }
 
 export const VirtualDirectoryList = forwardRef<
-  VirtualDirectoryListHandle,
+  DirectoryViewportHandle,
   VirtualDirectoryListProps
 >(function VirtualDirectoryList(
   {

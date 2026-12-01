@@ -3,8 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 
 import { useAppI18n } from "../../i18n/i18n";
 import { isImeCompositionEvent } from "../../input/imeInput";
-import { displayPath } from "../explorer/pathDisplay";
-import { completeDirectoryPath, shouldCompleteDirectoryPath } from "./windowsNavigationClient";
+import { displayPath } from "../../core/files/pathDisplay";
+import { completeDirectoryPath, shouldCompleteDirectoryPath } from "../../core/files/directoryClient";
 
 interface ExplorerAddressBarProps {
   paneLabel: string;

@@ -4,6 +4,15 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
+const diagnosticsImport = {
+  name: "@tauri-apps/plugin-log",
+  message: "Use the allowlisted diagnostics facade instead.",
+};
+const featureImports = {
+  group: ["**/features/**"],
+  message: "Shared file infrastructure must be independent of feature modules.",
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -43,9 +52,27 @@ export default tseslint.config(
     ],
     rules: {
       "no-restricted-imports": ["error", {
-        paths: [{
-          name: "@tauri-apps/plugin-log",
-          message: "Use the allowlisted diagnostics facade instead.",
+        paths: [diagnosticsImport],
+      }],
+    },
+  },
+  {
+    files: ["src/ui/files/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        paths: [diagnosticsImport],
+        patterns: [featureImports],
+      }],
+    },
+  },
+  {
+    files: ["src/core/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        paths: [diagnosticsImport],
+        patterns: [featureImports, {
+          group: ["**/ui/**"],
+          message: "Core file operations must be independent of UI components.",
         }],
       }],
     },

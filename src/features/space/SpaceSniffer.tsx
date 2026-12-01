@@ -11,7 +11,7 @@ import { resolveAppCommand } from "../../commands/appCommands";
 import { spaceParentPath } from "./spaceNavigation";
 import { invalidateSpaceHistory, retainSpaceHistory, spaceHistoryNodeCost, spacePathAffected } from "./spaceHistory";
 import { PreviewPanel } from "../preview/PreviewPanel";
-import type { DirectoryEntry } from "../explorer/types";
+import type { DirectoryEntry } from "../../core/files/types";
 import "./SpaceSniffer.css";
 
 interface Point { x: number; y: number; }

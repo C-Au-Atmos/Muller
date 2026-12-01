@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from "motion/react";
 
 import { springTransition } from "../../animation/springPresets";
 import { useAppI18n } from "../../i18n/i18n";
-import { displayPath } from "../explorer/pathDisplay";
+import { displayPath } from "../../core/files/pathDisplay";
 import type { DuplicateDecision, DuplicateDecisionMap } from "./duplicateDecisionModel";
 import { formatBytes } from "../../ui/formatBytes";
 import type { DuplicateGroup } from "./types";

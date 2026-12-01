@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use muller_core::text::{LineEnding, TextEncoding};
 use serde::Serialize;
 
 #[derive(Debug, Clone)]
@@ -104,35 +105,6 @@ pub struct FolderDiffProgress {
     pub processed: u64,
     pub total: Option<u64>,
     pub bytes_hashed: u64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TextEncoding {
-    Utf8,
-    Utf8Bom,
-    Utf16Le,
-    Utf16Be,
-    Gbk,
-    Windows1252,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LineEnding {
-    None,
-    Lf,
-    Crlf,
-    Cr,
-    Mixed,
-}
-
-#[derive(Debug, Clone)]
-pub struct DecodedText {
-    pub text: String,
-    pub encoding: TextEncoding,
-    pub line_ending: LineEnding,
-    pub byte_len: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

@@ -46,11 +46,12 @@ export function confirmedDuplicatePaths(
   groups: readonly DuplicateGroup[],
   decisions: DuplicateDecisionMap,
 ): Set<string> {
-  return new Set(
-    groups.flatMap((group) =>
-      group.files.flatMap((file) =>
-        decisions.get(file.path) === "duplicate" ? [file.path] : [],
-      ),
-    ),
-  );
+  const confirmed = new Set<string>();
+  if (!decisions.size) return confirmed;
+  for (const group of groups) {
+    for (const file of group.files) {
+      if (decisions.get(file.path) === "duplicate") confirmed.add(file.path);
+    }
+  }
+  return confirmed;
 }

@@ -1,8 +1,9 @@
+use muller_core::metadata::modified_unix_ms;
+use muller_core::paths::path_sort_key;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
-    time::UNIX_EPOCH,
 };
 
 use muller_core::{CancellationToken, FileHashError, hash_file_blake3};
@@ -170,7 +171,7 @@ fn collect_entries(
         } else {
             FolderEntryKind::Other
         };
-        let key = relative_sort_key(&relative_path);
+        let key = path_sort_key(&relative_path);
         entries.insert(
             key,
             CollectedEntry {
@@ -265,24 +266,6 @@ fn count_status(status: FolderDiffStatus, stats: &mut FolderDiffStats) {
         FolderDiffStatus::Error => &mut stats.errors,
     };
     *counter = counter.saturating_add(1);
-}
-
-fn relative_sort_key(path: &Path) -> String {
-    let value = path.to_string_lossy().replace('/', "\\");
-    if cfg!(windows) {
-        value.to_lowercase()
-    } else {
-        value
-    }
-}
-
-fn modified_unix_ms(metadata: &fs::Metadata) -> Option<u64> {
-    metadata
-        .modified()
-        .ok()?
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|duration| u64::try_from(duration.as_millis()).ok())
 }
 
 fn ensure_running(cancellation: &CancellationToken) -> Result<(), DiffError> {

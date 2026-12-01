@@ -8,11 +8,8 @@ license.workspace = true
 
 [dependencies]
 encoding_rs = "0.8"
-muller-core = { path = "../muller-core", default-features = false }
-muller-diff = { path = "../muller-diff" }
+muller-core = { path = "../muller-core", default-features = false, features = ["file-ops", "text"] }
 serde = { version = "1", features = ["derive"] }
-thiserror = "2"
-trash = "5.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

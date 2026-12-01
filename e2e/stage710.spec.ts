@@ -64,6 +64,7 @@ interface MockState {
   locateCalls: { prefix: string; startAfter: number | null }[];
   searchCalls: { sessionId: number; query: string }[];
   expandedSearchCalls: { roots: string[]; query: string; recursive: boolean }[];
+  expandedSearchSessions: number[];
   transferRequests: {
     sourceSessionId: number;
     query: string;
@@ -136,6 +137,7 @@ async function installDesktopMock(
       locateCalls: [],
       searchCalls: [],
       expandedSearchCalls: [],
+      expandedSearchSessions: [],
       transferRequests: [],
       createEntryRequests: [],
       organizeRequests: [],
@@ -347,6 +349,7 @@ async function installDesktopMock(
           const recursive = Boolean(payload.request?.recursive);
           const matches = entries.filter((entry) => entry.name.toLocaleLowerCase().includes(query));
           state.expandedSearchCalls.push({ roots, query, recursive });
+          state.expandedSearchSessions.push(nextSessionId);
           searchEntriesBySession.set(nextSessionId, matches);
           queueMicrotask(() => {
             payload.onEvent?.onmessage({ type: "started", taskId: nextTaskId });
@@ -1879,6 +1882,25 @@ test("internal drag carries the selected set, highlights the target, and uses tr
   ]);
 });
 
+test("drag from recursive results transfers positions from the search snapshot", async ({ page }) => {
+  await installDesktopMock(page);
+  await page.goto("/");
+  const panes = page.locator(".directory-pane");
+  const destination = panes.nth(1).locator(".directory-row", { hasText: "Destination" });
+  await page.getByRole("button", { name: "Choose search mode" }).click();
+  await page.getByRole("menuitemradio", { name: "Search this folder and all subfolders" }).click();
+  await page.getByRole("textbox", { name: "Search current directory" }).fill("Atlas");
+  const source = panes.first().locator(".directory-row", { hasText: "Atlas.txt" });
+  await expect(panes.first().locator(".directory-row:not(.is-placeholder)")).toHaveCount(1);
+  const searchSession = (await mockState(page)).expandedSearchSessions.at(-1);
+  expect(searchSession).toBeDefined();
+  await source.locator(".directory-drag-label").dragTo(destination);
+  await expect.poll(async () => (await mockState(page)).transferRequests.at(-1)).toMatchObject({
+    sourceSessionId: searchSession, query: "", positions: [0],
+    destinationDirectory: "D:\\Muller\\Destination", mode: "move",
+  });
+});
+
 test("pointer drag from the file name moves the entry across panes", async ({ page }) => {
   await installDesktopMock(page);
   await page.goto("/");
@@ -2037,6 +2059,19 @@ test("folder Properties reports recursive size and immediate child counts", asyn
   await expect(dialog).toContainText("Folders in folder");
   await expect(dialog).toContainText("2");
   expect((await mockState(page)).statisticsPaths).toEqual(["D:\\Muller\\Destination"]);
+});
+
+test("settings buttons own Enter even when a duplicate workspace is open underneath", async ({ page }) => {
+  await installDesktopMock(page);
+  await page.goto("/");
+  await page.keyboard.press("Control+2");
+  await expect(page.getByRole("button", { name: "Start duplicate scan" })).toBeVisible();
+  await page.keyboard.press("Control+,");
+  const chinese = page.getByRole("radio", { name: "Simplified Chinese" });
+  await chinese.focus();
+  await chinese.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+  await expect(page.locator(".settings-page")).toBeVisible();
 });
 
 test("language and theme switch immediately without rebuilding the directory session or selection", async ({ page }) => {

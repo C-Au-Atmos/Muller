@@ -28,9 +28,9 @@ export function buildDuplicateRows(
 export function filterDuplicateGroups(
   groups: readonly DuplicateGroup[],
   query: string,
-): DuplicateGroup[] {
+): readonly DuplicateGroup[] {
   const normalizedQuery = query.trim().toLowerCase();
-  if (!normalizedQuery) return [...groups];
+  if (!normalizedQuery) return groups;
   return groups.filter((group) =>
     group.files.some((file) =>
       file.path.toLowerCase().includes(normalizedQuery),

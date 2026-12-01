@@ -703,14 +703,7 @@ pub(crate) fn reject_reparse_path(path: &Path) -> Result<(), String> {
     for ancestor in path.ancestors() {
         match fs::symlink_metadata(ancestor) {
             Ok(metadata) => {
-                #[cfg(windows)]
-                let reparse = {
-                    use std::os::windows::fs::MetadataExt;
-                    metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-                };
-                #[cfg(not(windows))]
-                let reparse = metadata.file_type().is_symlink();
-                if reparse {
+                if muller_core::metadata::is_link_or_reparse_point(&metadata) {
                     return Err(
                         "native index cache cannot use a reparse point or symbolic link".into(),
                     );

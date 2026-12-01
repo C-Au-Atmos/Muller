@@ -1,3 +1,4 @@
+use crate::sync::lock_unpoisoned;
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -207,12 +208,6 @@ where
     tauri::async_runtime::spawn_blocking(operation)
         .await
         .map_err(|error| format!("mutation task failed: {error}"))?
-}
-
-fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 #[cfg(test)]

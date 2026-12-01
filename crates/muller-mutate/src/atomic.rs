@@ -142,7 +142,8 @@ fn rollback_document_with_replacer(
     if current_backup != backup.fingerprint {
         return Err(MutationError::ExternalChange(backup.path));
     }
-    let decoded_backup = muller_diff::decode_text_file(&backup.path, cancellation)?;
+    let decoded_backup =
+        muller_core::text::decode_text_file(&backup.path, crate::MAX_EDITABLE_BYTES, cancellation)?;
     let (restored_text, restored_separators) = normalize_and_capture(&decoded_backup.text);
     let replacement_backup = unique_unused_path(&document.path, "rollback")?;
     if cancellation.is_cancelled() {

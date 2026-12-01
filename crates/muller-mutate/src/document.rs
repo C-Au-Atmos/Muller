@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use encoding_rs::{GBK, WINDOWS_1252};
 use muller_core::CancellationToken;
-use muller_diff::{LineEnding, TextEncoding, decode_text_file};
+use muller_core::text::{LineEnding, TextEncoding, decode_text_file};
 use serde::Serialize;
 
 use crate::{FileFingerprint, MutationError, MutationPolicy, fingerprint_file};
@@ -76,7 +76,7 @@ pub fn open_document(
     }
 
     let before = fingerprint_file(&path, cancellation)?;
-    let decoded = decode_text_file(&path, cancellation)?;
+    let decoded = decode_text_file(&path, MAX_EDITABLE_BYTES, cancellation)?;
     let after = fingerprint_file(&path, cancellation)?;
     if before != after || decoded.byte_len != after.size {
         return Err(MutationError::ExternalChange(path));
@@ -240,7 +240,7 @@ impl LineSeparator {
 
 #[cfg(test)]
 mod tests {
-    use muller_diff::{LineEnding, TextEncoding};
+    use muller_core::text::{LineEnding, TextEncoding};
 
     use super::{LineSeparator, encode_text, normalize_and_capture, restore_line_endings};
 

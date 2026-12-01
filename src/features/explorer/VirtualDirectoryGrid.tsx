@@ -8,56 +8,26 @@ import {
   useMemo,
   useRef,
   useState,
-  type MouseEvent as ReactMouseEvent,
-  type DragEvent as ReactDragEvent,
   type UIEvent,
 } from "react";
 
 import { pointerFollowTransition, selectionTransition } from "../../animation/springPresets";
 import { useAppI18n } from "../../i18n/i18n";
-import { isAlbumImageExtension } from "../album/imageFormats";
-import type { SelectionModifiers } from "../selection/selectionModel";
+import { isAlbumImageExtension } from "../../core/files/imageFormats";
 import { useMarqueeSelection, type MarqueeRectangle } from "../selection/useMarqueeSelection";
 import type { DirectoryPresentation } from "../../workspace/workspaceModel";
 import { buildMasonryLayout, masonryNeighbor, visibleMasonryPositions } from "./masonryLayout";
 import { createRetargetableScrollController, revealScrollTarget } from "./scrollReveal";
-import type { DirectoryEntry, DirectoryStatus } from "./types";
-import type { VirtualDirectoryListHandle } from "./VirtualDirectoryList";
-import { useShellVisual } from "./useShellVisual";
+import type { DirectoryViewportHandle, DirectoryViewportProps } from "./directoryViewport";
+import type { DirectoryEntry } from "../../core/files/types";
+import { useShellVisual } from "../../core/files/useShellVisual";
 
 const GAP = 10;
 const DEFAULT_TILE_WIDTH = 150;
 const MIN_BLANK_SPACE = 128;
 
-interface VirtualDirectoryGridProps {
+interface VirtualDirectoryGridProps extends DirectoryViewportProps {
   presentation: Exclude<DirectoryPresentation, "list">;
-  totalEntries: number;
-  status: DirectoryStatus;
-  selectedPositions: ReadonlySet<number>;
-  focusedPosition: number | null;
-  active: boolean;
-  entryAt: (position: number) => DirectoryEntry | undefined;
-  onNeedRange: (start: number, end: number) => void;
-  onSelect: (position: number, modifiers: SelectionModifiers) => void;
-  onClearSelection: () => void;
-  onMarqueeStart: (modifiers: SelectionModifiers) => void;
-  onMarqueeChange: (positions: ReadonlySet<number>) => void;
-  onOpen: (entry: DirectoryEntry) => void;
-  onActivate: () => void;
-  onScrollVelocity: (velocity: number) => void;
-  onContextMenu?: (
-    event: ReactMouseEvent<HTMLElement>,
-    entry: DirectoryEntry | null,
-    position: number | null,
-  ) => void;
-  onFileDragStart?: (
-    event: ReactDragEvent<HTMLElement>,
-    entry: DirectoryEntry,
-    position: number,
-  ) => void;
-  onFileDragEnd?: () => void;
-  emptyLabel?: string;
-  hoverDelayMs?: number;
   tileWidth?: number;
   onTileWidthChange?: (width: number) => void;
 }
@@ -98,7 +68,7 @@ function EntryVisual({ entry, size }: { entry: DirectoryEntry; size: number }) {
   return <File size={24} />;
 }
 
-export const VirtualDirectoryGrid = forwardRef<VirtualDirectoryListHandle, VirtualDirectoryGridProps>(
+export const VirtualDirectoryGrid = forwardRef<DirectoryViewportHandle, VirtualDirectoryGridProps>(
   function VirtualDirectoryGrid(
     {
       presentation,
