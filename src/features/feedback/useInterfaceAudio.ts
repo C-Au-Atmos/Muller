@@ -86,7 +86,7 @@ export function useInterfaceAudio(options?: { enabled?: boolean; volume?: number
     const context = contextRef.current ?? new AudioContextConstructor();
     contextRef.current = context;
     const master = ensureGraph(context);
-    void context.resume();
+    if (context.state === "suspended") void context.resume();
     const start = context.currentTime + 0.001;
 
     const tone = (
@@ -135,7 +135,11 @@ export function useInterfaceAudio(options?: { enabled?: boolean; volume?: number
   }, [ensureGraph]);
 
   useEffect(() => {
+    // Keep synthesis out of input dispatch and allow the next paint first.
+    let frame: number | null = null;
+    let timer: number | null = null;
     const handlePointerDown = (event: PointerEvent) => {
+      if (!enabledRef.current || frame !== null || timer !== null) return;
       // Some controls emit semantic selection/open sounds after activation.
       // Do not also play the generic pointer sound before that activation.
       if ((event.target as Element | null)?.closest('[data-interface-audio="manual"]')) return;
@@ -143,9 +147,17 @@ export function useInterfaceAudio(options?: { enabled?: boolean; volume?: number
       const item = (event.target as Element | null)?.closest(
         '[data-selection-item="true"]:not(.is-placeholder)',
       );
-      if (button || item) play("action");
+      if (!button && !item) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        timer = window.setTimeout(() => {
+          timer = null;
+          play("action");
+        }, 0);
+      });
     };
     const handlePointerOver = (event: PointerEvent) => {
+      if (!enabledRef.current) return;
       const item = (event.target as Element | null)?.closest<HTMLElement>(
         '[data-selection-item="true"]:not(.is-placeholder)',
       );
@@ -159,6 +171,8 @@ export function useInterfaceAudio(options?: { enabled?: boolean; volume?: number
     document.addEventListener("pointerdown", handlePointerDown, true);
     document.addEventListener("pointerover", handlePointerOver, true);
     return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      if (timer !== null) window.clearTimeout(timer);
       document.removeEventListener("pointerdown", handlePointerDown, true);
       document.removeEventListener("pointerover", handlePointerOver, true);
     };

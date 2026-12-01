@@ -650,10 +650,9 @@
   font-size: calc(12px * var(--ui-scale));
   text-align: left;
   opacity: var(--wheel-opacity, 1);
-  filter: blur(var(--wheel-blur, 0));
   transform: translate(var(--wheel-x, 0), calc(var(--wheel-y, 0) - 18px)) rotate(var(--wheel-rotate, 0));
   transform-origin: left center;
-  will-change: transform, opacity, filter;
+  will-change: transform, opacity;
 }
 
 .option-wheel__icon,
