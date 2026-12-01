@@ -2,6 +2,11 @@
 
 All notable changes to Muller are documented in this file.
 
+## [0.1.6-beta.2] - 2026-12-01
+
+- Option Wheel follows dragging directly and settles faster after repeated or reversed scrolling.
+- Generic click sounds are deferred so rapid clicks reach the control before audio synthesis begins.
+
 ## [0.1.6-beta.1] - 2026-12-01
 
 - Compact workspace navigation uses a 36 px toolbar and groups view switches together.
