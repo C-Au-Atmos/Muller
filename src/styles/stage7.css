@@ -11,7 +11,7 @@
   --type-heading: calc(15px * var(--ui-scale, 1));
   --sidebar-width: var(--sidebar-width-desktop, 210px);
   --sidebar-resizer-width: 7px;
-  --tool-ribbon-height: 48px;
+  --tool-ribbon-height: 36px;
   grid-template-columns: calc(var(--sidebar-width) + var(--sidebar-resizer-width)) minmax(0, 1fr);
   grid-template-rows: 42px 52px var(--tool-ribbon-height) minmax(0, 1fr) 26px;
   color: var(--copy);
@@ -24,8 +24,8 @@
 }
 
 .stage7-shell button:not(.pane-resizer):not(.preview-resizer):not(.inspector-resizer):not(.sidebar-resizer) {
-  min-width: 36px;
-  min-height: 36px;
+  min-width: var(--button-target, 36px);
+  min-height: var(--button-target, 36px);
 }
 
 .color-bends {
@@ -332,6 +332,7 @@
 }
 
 .tool-ribbon {
+  --button-target: 32px;
   z-index: 10;
   display: flex;
   min-width: 0;
@@ -361,6 +362,53 @@
   opacity: 0;
   pointer-events: none;
   transform: translateY(-12px);
+}
+
+/* Modes read as navigation. View toggles share one quiet surface. */
+.tool-ribbon button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 calc(12px * var(--ui-scale))/1 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tool-ribbon button:hover:enabled { color: var(--text-primary); background: var(--surface-row-hover); }
+.tool-ribbon button:disabled { opacity: .4; }
+.tool-ribbon__modes { gap: 2px; }
+.tool-ribbon .tool-button.is-active { color: var(--text-primary); }
+.tool-ribbon .tool-button.is-active::after {
+  content: "";
+  position: absolute;
+  inset: auto 7px 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.tool-ribbon__views {
+  gap: 0;
+  border-radius: 5px;
+  background: var(--surface-2);
+  background-clip: content-box;
+  padding-block: 3px;
+  height: 32px;
+}
+.tool-ribbon .view-button { width: 32px; padding: 0; }
+.tool-ribbon .view-button.is-active, .tool-ribbon .filter-trigger.is-active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  background-clip: content-box;
+  padding-block: 4px;
 }
 
 .tool-ribbon__separator {
@@ -421,9 +469,6 @@
   visibility: hidden;
 }
 
-.tool-button.is-active,
-.view-button.is-active,
-.filter-trigger.is-active,
 .location-rail__switch .is-active,
 .date-mode .is-active,
 .extension-option.is-active {
@@ -1773,7 +1818,7 @@
   .stage7-shell .inspector { display: none; }
   .inspector-resizer { display: none; }
   .tool-button { width: 36px; padding: 0; }
-  .tool-button .specular-button__label > span { display: none; }
+  .tool-button > span { display: none; }
   .ui-scale-control { display: none; }
   .directory-column-headings,
   .directory-row { grid-template-columns: minmax(100px, 1fr) 78px !important; }
@@ -1814,7 +1859,7 @@
   .tool-ribbon__separator { display: none; }
   .tool-ribbon__views { display: none; }
   .filter-trigger { width: 34px; padding: 0; }
-  .filter-trigger > .specular-button__label > span { display: none; }
+  .filter-trigger > span { display: none; }
   .magic-bento { grid-template-columns: 1fr; }
   .bento-summary--wide { grid-column: auto; }
   .home-dashboard { padding: 10px; }
@@ -2356,7 +2401,7 @@
 }
 
 [data-density="standard"] .stage7-shell {
-  --tool-ribbon-height: 50px;
+  --tool-ribbon-height: 40px;
   grid-template-rows: 44px 54px var(--tool-ribbon-height) minmax(0, 1fr) 28px;
 }
 
@@ -2623,7 +2668,6 @@
 
 /* A single typographic scale keeps dense controls readable at every UI scale. */
 .stage7-shell .workspace-tab,
-.stage7-shell .tool-ribbon .specular-button,
 .stage7-shell .mode-button,
 .stage7-shell .command-button,
 .stage7-shell .compare-view-tabs button,
