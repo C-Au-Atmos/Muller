@@ -1,4 +1,4 @@
-import { useCallback, type ButtonHTMLAttributes, type CSSProperties } from "react";
+import { type ButtonHTMLAttributes, type CSSProperties } from "react";
 
 interface SpecularButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   radius?: number;
@@ -17,7 +17,6 @@ type SpecularStyle = CSSProperties & {
   "--specular-line": string;
   "--specular-base": string;
   "--specular-thickness": string;
-  "--specular-angle": string;
 };
 
 export function SpecularButton({
@@ -30,20 +29,9 @@ export function SpecularButton({
   compact = false,
   className = "",
   style,
-  onPointerMove,
   children,
   ...props
 }: SpecularButtonProps) {
-  const handlePointerMove = useCallback<NonNullable<SpecularButtonProps["onPointerMove"]>>(
-    (event) => {
-      const bounds = event.currentTarget.getBoundingClientRect();
-      const x = event.clientX - (bounds.left + bounds.width / 2);
-      const y = event.clientY - (bounds.top + bounds.height / 2);
-      event.currentTarget.style.setProperty("--specular-angle", `${Math.atan2(y, x) * 180 / Math.PI + 90}deg`);
-      onPointerMove?.(event);
-    },
-    [onPointerMove],
-  );
   const variables: SpecularStyle = {
     "--specular-radius": `${radius}px`,
     "--specular-tint": tint,
@@ -51,7 +39,6 @@ export function SpecularButton({
     "--specular-line": lineColor,
     "--specular-base": baseColor,
     "--specular-thickness": `${thickness}px`,
-    "--specular-angle": "18deg",
     ...style,
   };
   return (
@@ -59,7 +46,6 @@ export function SpecularButton({
       {...props}
       className={`specular-button${compact ? " is-compact" : ""}${className ? ` ${className}` : ""}`}
       style={variables}
-      onPointerMove={handlePointerMove}
     >
       <span className="specular-button__label">{children}</span>
     </button>

@@ -220,40 +220,6 @@
   transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, color 140ms ease, transform 100ms ease;
 }
 
-.specular-button::before {
-  position: absolute;
-  z-index: -1;
-  inset: calc(-1 * var(--specular-thickness));
-  padding: var(--specular-thickness);
-  border-radius: inherit;
-  background: conic-gradient(
-    from var(--specular-angle),
-    transparent 0 14%,
-    color-mix(in srgb, var(--accent) 16%, transparent) 19%,
-    var(--specular-line) 24%,
-    color-mix(in srgb, var(--accent) 18%, transparent) 29%,
-    transparent 34% 64%,
-    color-mix(in srgb, var(--accent) 16%, transparent) 69%,
-    var(--specular-line) 74%,
-    color-mix(in srgb, var(--accent) 18%, transparent) 79%,
-    transparent 84%
-  );
-  content: "";
-  display: none;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 120ms ease-out;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-}
-
-.specular-button:hover::before,
-.specular-button:focus-visible::before,
-.specular-button.is-active::before {
-  opacity: 1;
-}
-
 .specular-button:active:not(:disabled) {
   box-shadow: inset 0 1px 2px rgb(0 0 0 / 18%);
   transform: translateY(1px);
@@ -1302,36 +1268,6 @@
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-primary) 9%, transparent), 0 1px 2px rgb(0 0 0 / 11%);
   isolation: isolate;
   transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, color 140ms ease, transform 100ms ease;
-}
-
-.stage7-shell .icon-button::before,
-.stage7-shell .command-button::before,
-.stage7-shell .mode-button::before {
-  position: absolute;
-  z-index: 0;
-  inset: -1px;
-  padding: 1px;
-  border-radius: inherit;
-  background: conic-gradient(from 18deg, transparent 0 15%, color-mix(in srgb, var(--accent) 12%, transparent) 20%, var(--laser) 24%, color-mix(in srgb, var(--accent) 14%, transparent) 29%, transparent 34% 65%, color-mix(in srgb, var(--accent) 12%, transparent) 70%, var(--laser) 74%, color-mix(in srgb, var(--accent) 14%, transparent) 79%, transparent 84%);
-  content: "";
-  display: none;
-  opacity: 0;
-  pointer-events: none;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-}
-
-.stage7-shell .icon-button:hover::before,
-.stage7-shell .icon-button:focus-visible::before,
-.stage7-shell .icon-button.is-active::before,
-.stage7-shell .command-button:hover::before,
-.stage7-shell .command-button:focus-visible::before,
-.stage7-shell .command-button.is-primary::before,
-.stage7-shell .mode-button:hover::before,
-.stage7-shell .mode-button:focus-visible::before,
-.stage7-shell .mode-button.is-active::before {
-  opacity: 1;
 }
 
 .stage7-shell .icon-button > *,
@@ -2939,4 +2875,133 @@
   background-color: var(--glass-overlay);
   -webkit-backdrop-filter: blur(30px) saturate(142%);
   backdrop-filter: blur(30px) saturate(142%);
+}
+/* Shared interaction language. Data rows and window chrome keep their native geometry. */
+.stage7-shell button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.stage7-shell button:disabled { cursor: default; }
+.stage7-shell button:enabled:active { filter: brightness(.92); }
+
+.stage7-shell :is(.specular-button, .command-button, .mode-button, .icon-button, .compare-view-tabs button) {
+  border-radius: 7px;
+  box-shadow: none;
+}
+
+.stage7-shell :is(.specular-button, .command-button, .mode-button, .icon-button):where(:not(.is-active, .is-primary, .is-danger, .is-warning, .is-success, .cancel-button, .recycle-button, .spotlight-card)) {
+  border-color: var(--border-subtle);
+}
+
+.stage7-shell :is(.specular-button, .icon-button, .command-button, .mode-button):enabled:hover {
+  border-color: var(--border-strong);
+  box-shadow: none;
+}
+
+.stage7-shell :is(.specular-button, .icon-button, .mode-button, .compare-view-tabs button).is-active {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+.settings-page { container: settings / inline-size; }
+
+.settings-heading, .settings-section {
+  max-width: 880px;
+  margin-inline: auto;
+}
+
+.settings-heading {
+  padding-bottom: 12px;
+  border: 0;
+}
+.settings-heading h1 { font-size: calc(24px * var(--ui-scale)); letter-spacing: -.025em; }
+.settings-heading > div > svg { color: var(--accent); }
+
+.settings-section {
+  margin-block: 12px;
+  padding: 0 clamp(12px, 2vw, 22px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-row) 86%, transparent);
+}
+.settings-section h2 {
+  margin: 0;
+  padding: 16px 0 10px;
+  font-size: calc(15px * var(--ui-scale));
+}
+.settings-section h2 svg { color: var(--accent); }
+
+.settings-row {
+  min-height: 54px;
+  padding-block: 10px;
+  column-gap: 24px;
+}
+.settings-row + .settings-row { border-top: 1px solid var(--border-subtle); }
+.settings-row > div:first-child {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.stage7-shell .settings-row strong { color: var(--text-primary); font-size: calc(13px * var(--ui-scale)); }
+.settings-row small { font: 400 calc(12px * var(--ui-scale))/1.45 var(--font-ui); overflow-wrap: anywhere; }
+.settings-row > .command-button { justify-self: end; }
+
+.settings-segmented {
+  justify-self: end;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--surface-0);
+}
+.settings-page .settings-segmented button {
+  padding-inline: 12px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  font-size: calc(12px * var(--ui-scale));
+}
+.settings-page .settings-segmented button:hover:enabled { color: var(--text-primary); }
+.settings-page .settings-segmented button.is-active {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font-weight: 650;
+}
+.settings-row > input[type="checkbox"] {
+  appearance: none;
+  display: grid;
+  align-items: center;
+  width: 36px;
+  height: 21px;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: 20px;
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.settings-row > input[type="checkbox"]::before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+}
+.settings-row > input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+.settings-row > input[type="checkbox"]:checked::before { justify-self: end; background: var(--surface-0); }
+.settings-row > input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
+
+@container settings (max-width: 620px) {
+  .settings-row, .settings-row--delay { grid-template-columns: minmax(0, 1fr); row-gap: 7px; }
+  .settings-row > .command-button, .settings-segmented, .theme-config-actions { justify-self: start; }
+  .settings-row--delay > input, .theme-file-status { grid-column: 1; }
+  .settings-row:has(> input[type="checkbox"]) { grid-template-columns: minmax(0, 1fr) auto; }
+}
+@media (forced-colors: active) {
+  .settings-row > input[type="checkbox"] { appearance: auto; }
+  .settings-row > input[type="checkbox"]::before { content: none; }
+  .settings-page .settings-segmented button.is-active { border-color: Highlight; }
 }

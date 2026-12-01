@@ -954,6 +954,22 @@ test("standard density keeps the five-row workspace chrome within its intended s
   await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
 });
 
+test("settings controls fit the panel and toggle from the keyboard", async ({ page }) => {
+  await installDesktopMock(page);
+  await page.setViewportSize({ width: 840, height: 700 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open settings" }).click();
+  const panel = page.locator(".settings-page");
+  const toggle = panel.getByRole("checkbox", { name: "Detailed debug logging" });
+  await toggle.focus();
+  await toggle.press("Space");
+  await expect(toggle).toBeChecked();
+  for (const group of await panel.getByRole("radiogroup").all()) {
+    expect(await group.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test("desktop lifecycle and diagnostic settings update native state and restore defaults", async ({ page }) => {
   await installDesktopMock(page);
   await page.goto("/");
