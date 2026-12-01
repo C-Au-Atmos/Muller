@@ -2,6 +2,12 @@
 
 All notable changes to Muller are documented in this file.
 
+## [0.1.6-beta.1] - 2026-12-01
+
+- Compact workspace navigation uses a 36 px toolbar and groups view switches together.
+- File commands, filters, context menus and dialogs share compact buttons with visible keyboard focus and distinct destructive actions.
+- Settings group related options, place explanations below their labels and adapt to narrower windows.
+
 ## [0.1.5] - 2026-11-03
 
 The stable 0.1.5 release includes the beta.1–beta.8 Space, native NTFS indexing,
