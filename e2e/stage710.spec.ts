@@ -954,6 +954,24 @@ test("standard density keeps the five-row workspace chrome within its intended s
   await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
 });
 
+test("workspace and settings commands share the compact appearance", async ({ page }, testInfo) => {
+  await installDesktopMock(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse", exact: true }).click();
+  const settings = page.getByRole("button", { name: "Open settings" });
+  for (const control of [settings, page.locator(".browse-toolbar .command-button:visible, .browse-toolbar .icon-button:visible").first()]) {
+    await expect(control).toHaveCSS("height", "32px");
+    await expect(control).toHaveCSS("border-top-width", "0px");
+  }
+  await page.screenshot({ path: testInfo.outputPath("browse.png") });
+  await settings.click();
+  const reset = page.getByRole("button", { name: "Restore defaults" });
+  await expect(reset).toHaveCSS("height", "32px");
+  await expect(reset).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(page.getByRole("radio", { name: "Standard", exact: true })).toHaveCSS("height", "32px");
+  await page.screenshot({ path: testInfo.outputPath("settings.png") });
+});
+
 test("settings controls fit the panel and toggle from the keyboard", async ({ page }) => {
   await installDesktopMock(page);
   await page.setViewportSize({ width: 840, height: 700 });

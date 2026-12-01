@@ -1,0 +1,69 @@
+/* Shared command surfaces. Layout, alignment and accessible names belong to callers. */
+:root {
+  --control-size: 32px;
+  --control-radius: 4px;
+}
+
+:root button:is(
+  .specular-button:not(.spotlight-card), .command-button, .icon-button, .mode-button,
+  .workspace-tab__close, .pane-hierarchy-button, .merge-hunk-button,
+  .address-pane-toggle, .breadcrumb-address__edit, .address-directory-search button,
+  .native-indexer button, .compare-view-tabs button, .merge-direction button,
+  .space-sniffer__button, .space-sniffer__open, .space-sniffer__details-back,
+  .space-sniffer__group-toggle, .settings-segmented button, .scan-root-list button,
+  .recycle-bin__header button, .recycle-bin__toolbar button, .recycle-bin__footer button,
+  .recycle-bin__dialog-actions button, .recycle-bin__notice button,
+  .column-picker-menu button, .explorer-context-menu button, .space-sniffer__context-menu button,
+  .recycle-bin__context button, .address-search-mode-menu button
+) {
+  --button-target: var(--control-size);
+  --control-ink: var(--text-secondary);
+  --control-fill: transparent;
+  --control-hover: var(--surface-row-hover);
+  height: var(--control-size);
+  padding-block: 0;
+  border: 0;
+  border-radius: var(--control-radius);
+  box-shadow: none;
+  color: var(--control-ink);
+  background: var(--control-fill);
+  font-family: var(--font-ui);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 500;
+  transition: background-color 100ms ease, color 100ms ease;
+
+  &:is(.is-compact, .icon-button, .workspace-tab__close) { width: var(--control-size); padding-inline: 0; }
+  &:is(.command-button, .extension-option, .mode-button) { padding-inline: 8px; }
+  &:is(.is-primary, .is-active, [aria-pressed="true"], [aria-expanded="true"], [aria-checked="true"], .native-indexer__enable) {
+    --control-ink: var(--text-primary);
+    --control-fill: var(--accent-soft);
+    --control-hover: color-mix(in srgb, var(--accent) 24%, var(--surface-2));
+  }
+  &:is(.is-danger, .cancel-button, .recycle-button) {
+    --control-ink: var(--danger);
+    --control-hover: var(--danger-soft);
+  }
+  &.is-success { --control-ink: var(--success); --control-hover: var(--success-soft); }
+  &.is-warning { --control-ink: var(--warning); --control-hover: var(--warning-soft); }
+  &:hover:enabled { background: var(--control-hover); box-shadow: none; }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  &:active:enabled { transform: none; }
+  &:disabled { opacity: .45; cursor: default; }
+}
+
+/* The space map uses a dark canvas in every theme. */
+.space-sniffer {
+  --text-secondary: var(--space-muted);
+  --text-primary: var(--space-text);
+  --surface-row-hover: var(--space-panel-raised);
+}
+:root .workspace-tab.is-active, :root .compare-view-tabs button.is-active {
+  box-shadow: inset 0 -2px var(--accent);
+}
+:root .settings-segmented button.is-active { font-weight: 650; }
+@media (forced-colors: active) {
+  :root button:is(.is-active, [aria-pressed="true"], [aria-checked="true"]) {
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
+}
