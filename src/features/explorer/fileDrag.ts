@@ -1,4 +1,4 @@
-import type { TransferMode } from "./types";
+import type { TransferMode } from "../../core/files/types";
 
 export const INTERNAL_FILE_DRAG_MIME = "application/x-muller-directory-entries";
 

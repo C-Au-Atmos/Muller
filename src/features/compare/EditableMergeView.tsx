@@ -4,7 +4,7 @@ import { basicSetup, EditorView } from "codemirror";
 import { useEffect, useRef, useState } from "react";
 
 import { useAppI18n } from "../../i18n/i18n";
-import { formatBytes } from "../dedup/duplicateListModel";
+import { formatBytes } from "../../ui/formatBytes";
 import type { EditSide } from "./types";
 import type { EditableSideState } from "./useEditSession";
 

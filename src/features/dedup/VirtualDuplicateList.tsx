@@ -11,9 +11,10 @@ import {
 
 import { useAppI18n } from "../../i18n/i18n";
 import { springTransition } from "../../animation/springPresets";
-import { displayPath } from "../explorer/pathDisplay";
+import { displayPath } from "../../core/files/pathDisplay";
 import type { DuplicateDecision, DuplicateDecisionMap } from "./duplicateDecisionModel";
-import { formatBytes, type DuplicateListRow } from "./duplicateListModel";
+import { formatBytes } from "../../ui/formatBytes";
+import type { DuplicateListRow } from "./duplicateListModel";
 import type { DuplicateGroup } from "./types";
 
 const ROW_HEIGHT = 40;

@@ -64,13 +64,16 @@ export function useDedupScan() {
     }
   }, []);
 
-  const cancel = useCallback(() => {
+  const stop = useCallback((action: "localCancel" | "reset") => {
     generationRef.current += 1;
     const session = sessionRef.current;
     sessionRef.current = null;
-    dispatch({ type: "localCancel" });
+    dispatch({ type: action });
     if (session) cancelWithoutBlocking(session.taskId);
   }, []);
+
+  const cancel = useCallback(() => stop("localCancel"), [stop]);
+  const reset = useCallback(() => stop("reset"), [stop]);
 
   const removePaths = useCallback((paths: readonly string[]) => {
     dispatch({ type: "removePaths", paths });
@@ -85,5 +88,5 @@ export function useDedupScan() {
     [],
   );
 
-  return { state, start, cancel, removePaths };
+  return { state, start, cancel, reset, removePaths };
 }

@@ -1,19 +1,24 @@
 use std::{fs::Metadata, io, path::Path};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct FileIdentity {
+pub struct FileIdentity {
     volume: u64,
     file: u64,
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct FileIdentityInfo {
+pub struct FileIdentityInfo {
     pub identity: FileIdentity,
     pub hard_link_count: u64,
 }
 
 #[cfg(windows)]
-pub(crate) fn file_identity(path: &Path, _metadata: &Metadata) -> io::Result<FileIdentityInfo> {
+pub fn file_identity(path: &Path, _metadata: &Metadata) -> io::Result<FileIdentityInfo> {
+    windows_file_identity(path)
+}
+
+#[cfg(windows)]
+fn windows_file_identity(path: &Path) -> io::Result<FileIdentityInfo> {
     use std::{fs::File, mem::MaybeUninit, os::windows::io::AsRawHandle as _};
 
     use windows_sys::Win32::Storage::FileSystem::{
@@ -44,7 +49,7 @@ pub(crate) fn file_identity(path: &Path, _metadata: &Metadata) -> io::Result<Fil
 }
 
 #[cfg(unix)]
-pub(crate) fn file_identity(_path: &Path, metadata: &Metadata) -> io::Result<FileIdentityInfo> {
+pub fn file_identity(_path: &Path, metadata: &Metadata) -> io::Result<FileIdentityInfo> {
     use std::os::unix::fs::MetadataExt as _;
 
     Ok(FileIdentityInfo {
@@ -57,7 +62,7 @@ pub(crate) fn file_identity(_path: &Path, metadata: &Metadata) -> io::Result<Fil
 }
 
 #[cfg(not(any(unix, windows)))]
-pub(crate) fn file_identity(path: &Path, _metadata: &Metadata) -> io::Result<FileIdentityInfo> {
+pub fn file_identity(path: &Path, _metadata: &Metadata) -> io::Result<FileIdentityInfo> {
     use std::hash::{Hash as _, Hasher as _};
 
     let canonical = std::fs::canonicalize(path)?;
@@ -70,4 +75,22 @@ pub(crate) fn file_identity(path: &Path, _metadata: &Metadata) -> io::Result<Fil
         },
         hard_link_count: 1,
     })
+}
+
+/// Number of directory entries linked to this file, or the underlying I/O failure.
+pub fn hard_link_count(path: &Path) -> io::Result<u64> {
+    #[cfg(windows)]
+    {
+        Ok(windows_file_identity(path)?.hard_link_count)
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        Ok(std::fs::metadata(path)?.nlink())
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = path;
+        Ok(1)
+    }
 }

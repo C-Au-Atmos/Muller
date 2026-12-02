@@ -26,6 +26,7 @@ export interface DedupScanState {
 }
 
 export type ScanAction =
+  | { type: "reset" }
   | { type: "start" }
   | { type: "bindTask"; taskId: number }
   | { type: "event"; event: DesktopScanEvent }
@@ -51,6 +52,8 @@ export function scanStateReducer(
   action: ScanAction,
 ): DedupScanState {
   switch (action.type) {
+    case "reset":
+      return createInitialScanState();
     case "start":
       return { ...createInitialScanState(), status: "starting" };
     case "bindTask":

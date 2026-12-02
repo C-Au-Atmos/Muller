@@ -1,10 +1,8 @@
+use crate::sessions::Sessions;
+use crate::sync::lock_unpoisoned;
 use std::{
-    collections::HashMap,
     path::PathBuf,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::{Arc, Mutex},
 };
 
 use muller_core::CancellationToken;
@@ -285,78 +283,15 @@ enum DiffSession {
     Binary(FilePairInspection),
 }
 
-#[derive(Debug, Default)]
-struct DiffManagerInner {
-    next_id: AtomicU64,
-    active: Mutex<HashMap<u64, CancellationToken>>,
-    sessions: Mutex<HashMap<u64, DiffSession>>,
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct DiffManager {
-    inner: Arc<DiffManagerInner>,
+    sessions: Arc<Sessions<DiffSession>>,
 }
 
 impl DiffManager {
-    fn begin(&self) -> (u64, CancellationToken) {
-        let task_id = self
-            .inner
-            .next_id
-            .fetch_add(1, Ordering::Relaxed)
-            .saturating_add(1);
-        let cancellation = CancellationToken::default();
-        lock_unpoisoned(&self.inner.active).insert(task_id, cancellation.clone());
-        (task_id, cancellation)
-    }
-
-    fn cancel(&self, task_id: u64) -> bool {
-        let cancelled =
-            if let Some(cancellation) = lock_unpoisoned(&self.inner.active).get(&task_id) {
-                cancellation.cancel();
-                true
-            } else {
-                false
-            };
-        let closed = lock_unpoisoned(&self.inner.sessions)
-            .remove(&task_id)
-            .is_some();
-        cancelled || closed
-    }
-
-    fn finish(&self, task_id: u64) {
-        lock_unpoisoned(&self.inner.active).remove(&task_id);
-    }
-
-    #[cfg(test)]
-    fn store(&self, session_id: u64, session: DiffSession) {
-        lock_unpoisoned(&self.inner.sessions).insert(session_id, session);
-    }
-
-    fn complete(&self, task_id: u64, session: DiffSession) -> bool {
-        // Serialize publication against cancellation. Otherwise a task cancelled
-        // just after comparison could resurrect its already-closed session.
-        let mut active = lock_unpoisoned(&self.inner.active);
-        if active
-            .get(&task_id)
-            .is_none_or(|cancellation| cancellation.is_cancelled())
-        {
-            return false;
-        }
-        lock_unpoisoned(&self.inner.sessions).insert(task_id, session);
-        active.remove(&task_id);
-        true
-    }
-
-    fn close(&self, session_id: u64) -> bool {
-        lock_unpoisoned(&self.inner.sessions)
-            .remove(&session_id)
-            .is_some()
-    }
-
     fn session(&self, session_id: u64) -> Result<DiffSession, String> {
-        lock_unpoisoned(&self.inner.sessions)
-            .get(&session_id)
-            .cloned()
+        self.sessions
+            .get(session_id)
             .ok_or_else(|| format!("diff session {session_id} was not found"))
     }
 
@@ -448,7 +383,7 @@ pub fn start_folder_diff(
     on_event: Channel<FolderDiffEvent>,
 ) -> StartDiffResponse {
     let manager = manager.inner().clone();
-    let (task_id, cancellation) = manager.begin();
+    let (task_id, cancellation) = manager.sessions.begin();
     let treat_mtime_as_diff = request.treat_mtime_as_diff;
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(report) = prepare_folder_diff_task(task_id, request, &cancellation, |event| {
@@ -458,7 +393,10 @@ pub fn start_folder_diff(
             let issue_count = report.issues.len();
             let session = FolderDiffSession::new(report, treat_mtime_as_diff);
             let stats = session.stats();
-            if !manager.complete(task_id, DiffSession::Folder(Arc::new(session))) {
+            if !manager
+                .sessions
+                .complete(task_id, DiffSession::Folder(Arc::new(session)))
+            {
                 let _ = on_event.send(FolderDiffEvent::Cancelled { task_id });
             } else if on_event
                 .send(FolderDiffEvent::Ready {
@@ -470,10 +408,10 @@ pub fn start_folder_diff(
                 })
                 .is_err()
             {
-                manager.close(task_id);
+                manager.sessions.close(task_id);
             }
         }
-        manager.finish(task_id);
+        manager.sessions.finish(task_id);
     });
     StartDiffResponse { task_id }
 }
@@ -485,14 +423,14 @@ pub fn start_file_diff(
     on_event: Channel<FileDiffEvent>,
 ) -> StartDiffResponse {
     let manager = manager.inner().clone();
-    let (task_id, cancellation) = manager.begin();
+    let (task_id, cancellation) = manager.sessions.begin();
     tauri::async_runtime::spawn_blocking(move || {
         if let Some((session, inspection, total_rows)) =
             prepare_file_diff_task(task_id, request, &cancellation, |event| {
                 on_event.send(event).is_ok()
             })
         {
-            if !manager.complete(task_id, session) {
+            if !manager.sessions.complete(task_id, session) {
                 let _ = on_event.send(FileDiffEvent::Cancelled { task_id });
             } else if on_event
                 .send(FileDiffEvent::Ready {
@@ -503,10 +441,10 @@ pub fn start_file_diff(
                 })
                 .is_err()
             {
-                manager.close(task_id);
+                manager.sessions.close(task_id);
             }
         }
-        manager.finish(task_id);
+        manager.sessions.finish(task_id);
     });
     StartDiffResponse { task_id }
 }
@@ -515,7 +453,7 @@ pub fn start_file_diff(
 pub fn cancel_diff(manager: State<'_, DiffManager>, task_id: u64) -> CancelDiffResponse {
     CancelDiffResponse {
         task_id,
-        cancelled: manager.cancel(task_id),
+        cancelled: manager.sessions.cancel(task_id),
     }
 }
 
@@ -573,7 +511,7 @@ pub async fn find_diff_position(
 
 #[tauri::command]
 pub fn close_diff_session(manager: State<'_, DiffManager>, session_id: u64) -> bool {
-    manager.close(session_id)
+    manager.sessions.close(session_id)
 }
 
 fn prepare_folder_diff_task<F>(
@@ -681,12 +619,6 @@ where
     Some((session, inspection, total_rows))
 }
 
-fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 fn find_position<F>(length: usize, from: usize, direction: i8, matches: F) -> Option<usize>
 where
     F: Fn(usize) -> bool,
@@ -739,7 +671,7 @@ mod tests {
         let manager = DiffManager::default();
         let total_entries = report.entries.len();
         let stats = report.stats.clone();
-        manager.store(
+        manager.sessions.store(
             4,
             DiffSession::Folder(FolderDiffSession::new(report, false).into()),
         );
@@ -793,7 +725,7 @@ mod tests {
         .expect("session");
         assert!(matches!(session, DiffSession::Text(_)));
         let manager = DiffManager::default();
-        manager.store(8, session);
+        manager.sessions.store(8, session);
         assert!(
             manager
                 .text_page(8, 0, usize::MAX)
@@ -868,7 +800,7 @@ mod tests {
         )
         .expect("session");
         let manager = DiffManager::default();
-        manager.store(12, session);
+        manager.sessions.store(12, session);
 
         assert_eq!(
             manager
@@ -882,7 +814,7 @@ mod tests {
                 .expect("previous"),
             Some(1)
         );
-        assert!(manager.cancel(12));
+        assert!(manager.sessions.cancel(12));
         assert!(
             manager
                 .find_difference(12, 0, 1, FolderDiffFilter::All)
@@ -1028,7 +960,7 @@ mod tests {
                 .collect(),
         );
         let manager = DiffManager::default();
-        manager.store(
+        manager.sessions.store(
             2,
             DiffSession::Folder(FolderDiffSession::new(report, false).into()),
         );
@@ -1245,14 +1177,14 @@ mod tests {
         let manager = DiffManager::default();
         let session =
             || DiffSession::Folder(FolderDiffSession::new(folder_report(vec![]), false).into());
-        let (cancelled, _) = manager.begin();
-        assert!(manager.cancel(cancelled));
-        assert!(!manager.complete(cancelled, session()));
+        let (cancelled, _) = manager.sessions.begin();
+        assert!(manager.sessions.cancel(cancelled));
+        assert!(!manager.sessions.complete(cancelled, session()));
         assert!(manager.session(cancelled).is_err());
-        manager.finish(cancelled);
-        let (completed, _) = manager.begin();
-        assert!(manager.complete(completed, session()));
-        assert!(manager.cancel(completed));
+        manager.sessions.finish(cancelled);
+        let (completed, _) = manager.sessions.begin();
+        assert!(manager.sessions.complete(completed, session()));
+        assert!(manager.sessions.cancel(completed));
         assert!(manager.session(completed).is_err());
     }
 

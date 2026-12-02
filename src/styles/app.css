@@ -1180,53 +1180,13 @@
   min-height: 0;
 }
 
-.compare-browser-shared {
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-.compare-browser-shared.is-hidden,
-.compare-browser-legacy {
+.compare-browser-surface.is-hidden {
   display: none;
 }
 
-.compare-browser-shared > .browse-workspace {
+.compare-browser-surface > .browse-workspace {
   grid-row: 2;
   min-height: 0;
-}
-
-.compare-browser-surface > .directory-panes,
-.compare-browser-surface > .browse-content {
-  grid-row: 2;
-}
-
-.compare-browser-surface > .browse-content {
-  position: relative;
-}
-
-.compare-browser-notices {
-  display: flex;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.compare-browser-notices > * {
-  flex: 1 1 auto;
-}
-
-.compare-operation-status {
-  overflow: hidden;
-  padding: 7px 12px;
-  border-bottom: 1px solid var(--border-subtle);
-  color: var(--success);
-  background: var(--success-soft);
-  font-size: 9px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.compare-operation-status.is-error {
-  color: var(--danger);
-  background: var(--danger-soft);
 }
 
 @container compare-layout (max-width: 900px) {
@@ -1251,8 +1211,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.directory-panes.is-single.is-left .directory-pane:last-child,
-.directory-panes.is-single.is-right .directory-pane:first-child {
+.directory-panes.is-single .directory-pane:not(.is-active) {
   display: none;
 }
 

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { isPageLoaded, pagesForRange } from "../paging/pagedData";
-import { retainComparePage } from "./comparePageCache";
+import { pageEntryAt, pagesForRange, retainPage, type PageCache } from "../../core/paging/pagedData";
 import { cancelDiff, closeDiffSession, findDiffPosition, readFolderDiffPage, startFolderDiff } from "./compareClient";
 import type { CompareStatus, FolderDiffEntry, FolderDiffFilter, FolderDiffProgress, FolderDiffStats } from "./types";
 
@@ -19,7 +18,7 @@ export interface FolderDiffState {
   issueCount: number;
   progress: FolderDiffProgress | null;
   stats: FolderDiffStats | null;
-  entries: ReadonlyMap<number, FolderDiffEntry>;
+  entries: PageCache<FolderDiffEntry>;
   error: string | null;
   filter: FolderDiffFilter;
   pageLoading: boolean;
@@ -50,7 +49,7 @@ export function useFolderDiff() {
       if (!isCurrent()) return;
       setState((current) => ({
         ...current,
-        entries: retainComparePage(current.entries, response.offset, response.entries, PAGE_SIZE),
+        entries: retainPage(current.entries, page, response.entries),
         totalEntries: response.totalEntries,
         pageLoading: false,
       }));
@@ -128,7 +127,7 @@ export function useFolderDiff() {
     const sessionId = sessionRef.current;
     if (sessionId === null || state.pageLoading) return;
     for (const page of pagesForRange(startPosition, endPosition, PAGE_SIZE)) {
-      if (!isPageLoaded(state.entries, page, PAGE_SIZE)) {
+      if (!state.entries.has(page)) {
         void loadPage(sessionId, page, generationRef.current, pageGenerationRef.current, filterRef.current);
       }
     }
@@ -170,5 +169,5 @@ export function useFolderDiff() {
   }, []);
 
   return { state, start, cancel, reset, setFilter, findDifference, ensureRange,
-    entryAt: (position: number) => state.entries.get(position) };
+    entryAt: (position: number) => pageEntryAt(state.entries, position, PAGE_SIZE) };
 }

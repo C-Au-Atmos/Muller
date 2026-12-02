@@ -1,20 +1,23 @@
+use crate::sync::lock_unpoisoned;
+use muller_core::metadata::{modified_unix_ms, unix_ms};
 use std::{
     collections::{HashMap, VecDeque},
     fs::{self, File},
-    io::{BufReader, Cursor, Read},
+    io::{BufReader, Cursor},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
-    time::UNIX_EPOCH,
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use image::{DynamicImage, ImageBuffer, ImageFormat, ImageReader, Rgb, Rgba};
 use lofty::prelude::{Accessor as _, AudioFile as _, TaggedFileExt as _};
 use muller_core::CancellationToken;
-use muller_diff::{decode_text_bytes, is_developer_text_path};
+use muller_core::text::{
+    TextReadError, decode_text_bytes, is_developer_text_path, read_text_prefix,
+};
 use serde::{Deserialize, Serialize};
 use tauri::{State, ipc::Channel};
 
@@ -270,13 +273,9 @@ fn load_preview(
     let canonical = fs::canonicalize(requested).map_err(|error| {
         PreviewBuildError::Message(format!("cannot resolve {}: {error}", requested.display()))
     })?;
-    let modified_unix_ms = metadata
-        .modified()
-        .ok()
-        .and_then(|value| value.duration_since(UNIX_EPOCH).ok())
-        .and_then(|value| u64::try_from(value.as_millis()).ok());
-    let created_unix_ms = unix_ms(metadata.created().ok());
-    let accessed_unix_ms = unix_ms(metadata.accessed().ok());
+    let modified_unix_ms = modified_unix_ms(&metadata);
+    let created_unix_ms = metadata.created().ok().and_then(unix_ms);
+    let accessed_unix_ms = metadata.accessed().ok().and_then(unix_ms);
     if let Some(cached) = lock_unpoisoned(&manager.inner.cache).get(&canonical)
         && cached.file_size == metadata.len()
         && cached.modified_unix_ms == modified_unix_ms
@@ -377,8 +376,14 @@ fn load_preview(
                 false,
             )
         } else if is_developer_text_path(requested) {
-            let bytes = read_limited(requested, MAX_TEXT_BYTES, cancellation)?;
-            let truncated = metadata.len() > bytes.len() as u64;
+            let (size, bytes) =
+                read_text_prefix(requested, MAX_TEXT_BYTES, cancellation).map_err(|error| {
+                    match error {
+                        TextReadError::Cancelled => PreviewBuildError::Cancelled,
+                        other => PreviewBuildError::Message(other.to_string()),
+                    }
+                })?;
+            let truncated = size > bytes.len() as u64;
             let bytes_loaded = bytes.len();
             match decode_text_bytes(&bytes) {
                 Some((encoding, text)) => {
@@ -716,42 +721,6 @@ fn tone_map_float_image(image: DynamicImage) -> DynamicImage {
     }
 }
 
-fn unix_ms(value: Option<std::time::SystemTime>) -> Option<u64> {
-    value?
-        .duration_since(UNIX_EPOCH)
-        .ok()?
-        .as_millis()
-        .try_into()
-        .ok()
-}
-
-fn read_limited(
-    path: &Path,
-    limit: usize,
-    cancellation: &CancellationToken,
-) -> Result<Vec<u8>, PreviewBuildError> {
-    let mut file = File::open(path).map_err(|error| {
-        PreviewBuildError::Message(format!("cannot open {}: {error}", path.display()))
-    })?;
-    let mut bytes = Vec::with_capacity(limit.min(32 * 1024));
-    let mut buffer = [0_u8; 32 * 1024];
-    while bytes.len() < limit {
-        if cancellation.is_cancelled() {
-            return Err(PreviewBuildError::Cancelled);
-        }
-        let remaining = limit - bytes.len();
-        let chunk_len = remaining.min(buffer.len());
-        let read = file.read(&mut buffer[..chunk_len]).map_err(|error| {
-            PreviewBuildError::Message(format!("cannot read {}: {error}", path.display()))
-        })?;
-        if read == 0 {
-            break;
-        }
-        bytes.extend_from_slice(&buffer[..read]);
-    }
-    Ok(bytes)
-}
-
 fn image_mime(extension: &str) -> Option<&'static str> {
     match extension {
         "png" => Some("image/png"),
@@ -785,12 +754,6 @@ fn video_mime(extension: &str) -> Option<&'static str> {
         "mkv" => Some("video/x-matroska"),
         _ => None,
     }
-}
-
-fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 #[cfg(test)]

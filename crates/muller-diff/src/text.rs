@@ -1,208 +1,25 @@
-use std::{
-    fs::{self, File},
-    io::{Read as _, Take},
-    path::Path,
-};
-
-use chardetng::EncodingDetector;
-use encoding_rs::{GBK, UTF_16BE, UTF_16LE, WINDOWS_1252};
-use muller_core::CancellationToken;
-use similar::{Algorithm, ChangeTag, DiffTag, TextDiff};
+use std::path::Path;
 
 use crate::{
-    DecodedText, DiffError, FileDiffKind, FilePairInspection, HighlightRange, LineEnding,
-    TextDiffReport, TextDiffRow, TextDiffTag, TextEncoding,
+    DecodedText, DiffError, FileDiffKind, FilePairInspection, HighlightRange, TextDiffReport,
+    TextDiffRow, TextDiffTag,
 };
+use muller_core::{
+    CancellationToken,
+    text::{detect_text, read_text_prefix},
+};
+use similar::{Algorithm, ChangeTag, DiffTag, TextDiff};
 
 pub const MAX_TEXT_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const TEXT_SAMPLE_BYTES: usize = 64 * 1024;
-
-/// Returns whether a path belongs to a developer-facing text format that is safe to
-/// offer as an inline preview after its bytes pass [`decode_text_bytes`].
-pub fn is_developer_text_path(path: &Path) -> bool {
-    let file_name = path
-        .file_name()
-        .and_then(|value| value.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if matches!(
-        file_name.as_str(),
-        "makefile"
-            | "gnumakefile"
-            | "dockerfile"
-            | "containerfile"
-            | "jenkinsfile"
-            | "procfile"
-            | "rakefile"
-            | "gemfile"
-            | "podfile"
-            | "brewfile"
-            | "justfile"
-            | "vagrantfile"
-            | "cmakelists.txt"
-            | ".env"
-            | ".gitignore"
-            | ".gitattributes"
-            | ".gitmodules"
-            | ".editorconfig"
-            | ".dockerignore"
-            | ".npmrc"
-            | ".yarnrc"
-            | ".prettierrc"
-            | ".eslintrc"
-            | ".babelrc"
-    ) {
-        return true;
-    }
-
-    let extension = path
-        .extension()
-        .and_then(|value| value.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    matches!(
-        extension.as_str(),
-        "txt"
-            | "text"
-            | "md"
-            | "markdown"
-            | "rst"
-            | "adoc"
-            | "log"
-            | "csv"
-            | "tsv"
-            | "ini"
-            | "cfg"
-            | "conf"
-            | "config"
-            | "properties"
-            | "env"
-            | "toml"
-            | "yaml"
-            | "yml"
-            | "json"
-            | "jsonc"
-            | "json5"
-            | "xml"
-            | "xsd"
-            | "xsl"
-            | "xslt"
-            | "plist"
-            | "html"
-            | "htm"
-            | "css"
-            | "scss"
-            | "sass"
-            | "less"
-            | "vue"
-            | "svelte"
-            | "astro"
-            | "js"
-            | "jsx"
-            | "mjs"
-            | "cjs"
-            | "ts"
-            | "tsx"
-            | "mts"
-            | "cts"
-            | "c"
-            | "h"
-            | "cc"
-            | "hh"
-            | "cpp"
-            | "cxx"
-            | "hpp"
-            | "hxx"
-            | "inl"
-            | "ipp"
-            | "rs"
-            | "go"
-            | "zig"
-            | "java"
-            | "kt"
-            | "kts"
-            | "scala"
-            | "groovy"
-            | "gradle"
-            | "swift"
-            | "m"
-            | "mm"
-            | "cs"
-            | "fs"
-            | "fsx"
-            | "vb"
-            | "py"
-            | "pyw"
-            | "pyx"
-            | "rb"
-            | "php"
-            | "lua"
-            | "pl"
-            | "pm"
-            | "r"
-            | "jl"
-            | "dart"
-            | "ex"
-            | "exs"
-            | "erl"
-            | "hrl"
-            | "clj"
-            | "cljs"
-            | "cljc"
-            | "edn"
-            | "hs"
-            | "lhs"
-            | "bat"
-            | "cmd"
-            | "ps1"
-            | "psm1"
-            | "psd1"
-            | "sh"
-            | "bash"
-            | "zsh"
-            | "fish"
-            | "sql"
-            | "graphql"
-            | "gql"
-            | "proto"
-            | "cmake"
-            | "make"
-            | "mk"
-            | "ninja"
-            | "bazel"
-            | "bzl"
-            | "build"
-            | "workspace"
-            | "tex"
-            | "bib"
-            | "diff"
-            | "patch"
-            | "lock"
-            | "sln"
-            | "csproj"
-            | "vcxproj"
-            | "fsproj"
-            | "props"
-            | "targets"
-            | "manifest"
-            | "blob"
-    )
-}
 
 pub fn inspect_file_pair(
     left_path: &Path,
     right_path: &Path,
     cancellation: &CancellationToken,
 ) -> Result<FilePairInspection, DiffError> {
-    ensure_file(left_path)?;
-    ensure_file(right_path)?;
-    let left_size = file_size(left_path)?;
-    let right_size = file_size(right_path)?;
-    let left_sample = read_sample(left_path)?;
-    if cancellation.is_cancelled() {
-        return Err(DiffError::Cancelled);
-    }
-    let right_sample = read_sample(right_path)?;
+    let (left_size, left_sample) = read_text_prefix(left_path, TEXT_SAMPLE_BYTES, cancellation)?;
+    let (right_size, right_sample) = read_text_prefix(right_path, TEXT_SAMPLE_BYTES, cancellation)?;
     let left_text = detect_text(&left_sample);
     let right_text = detect_text(&right_sample);
     let kind = if left_text.is_some() && right_text.is_some() {
@@ -250,22 +67,11 @@ pub fn decode_text_file(
     path: &Path,
     cancellation: &CancellationToken,
 ) -> Result<DecodedText, DiffError> {
-    let size = file_size(path)?;
-    if size > MAX_TEXT_FILE_BYTES {
-        return Err(DiffError::TextTooLarge {
-            path: path.to_path_buf(),
-            limit: MAX_TEXT_FILE_BYTES,
-        });
-    }
-    let bytes = read_limited(path, MAX_TEXT_FILE_BYTES, cancellation)?;
-    let (encoding, text) =
-        decode_text_bytes(&bytes).ok_or_else(|| DiffError::NotText(path.into()))?;
-    Ok(DecodedText {
-        line_ending: detect_line_ending(&text),
-        text,
-        encoding,
-        byte_len: size,
-    })
+    Ok(muller_core::text::decode_text_file(
+        path,
+        MAX_TEXT_FILE_BYTES,
+        cancellation,
+    )?)
 }
 
 fn build_diff_rows(
@@ -421,171 +227,10 @@ fn push_range(ranges: &mut Vec<HighlightRange>, start: usize, end: usize) {
     ranges.push(HighlightRange { start, end });
 }
 
-fn read_limited(
-    path: &Path,
-    limit: u64,
-    cancellation: &CancellationToken,
-) -> Result<Vec<u8>, DiffError> {
-    let file = File::open(path).map_err(|source| DiffError::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    let mut reader: Take<File> = file.take(limit.saturating_add(1));
-    let mut bytes = Vec::with_capacity(file_size(path)?.min(limit) as usize);
-    let mut chunk = [0_u8; 256 * 1024];
-    loop {
-        if cancellation.is_cancelled() {
-            return Err(DiffError::Cancelled);
-        }
-        let count = reader.read(&mut chunk).map_err(|source| DiffError::Io {
-            path: path.to_path_buf(),
-            source,
-        })?;
-        if count == 0 {
-            break;
-        }
-        bytes.extend_from_slice(&chunk[..count]);
-        if bytes.len() as u64 > limit {
-            return Err(DiffError::TextTooLarge {
-                path: path.to_path_buf(),
-                limit,
-            });
-        }
-    }
-    Ok(bytes)
-}
-
-fn read_sample(path: &Path) -> Result<Vec<u8>, DiffError> {
-    let mut file = File::open(path).map_err(|source| DiffError::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    let mut sample = vec![0; TEXT_SAMPLE_BYTES];
-    let count = file.read(&mut sample).map_err(|source| DiffError::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    sample.truncate(count);
-    Ok(sample)
-}
-
-pub fn decode_text_bytes(bytes: &[u8]) -> Option<(TextEncoding, String)> {
-    if bytes.starts_with(&[0xef, 0xbb, 0xbf]) {
-        return String::from_utf8(bytes[3..].to_vec())
-            .ok()
-            .map(|text| (TextEncoding::Utf8Bom, text));
-    }
-    if bytes.starts_with(&[0xff, 0xfe]) {
-        let (text, _, had_errors) = UTF_16LE.decode(&bytes[2..]);
-        return (!had_errors).then(|| (TextEncoding::Utf16Le, text.into_owned()));
-    }
-    if bytes.starts_with(&[0xfe, 0xff]) {
-        let (text, _, had_errors) = UTF_16BE.decode(&bytes[2..]);
-        return (!had_errors).then(|| (TextEncoding::Utf16Be, text.into_owned()));
-    }
-    if looks_binary(bytes) {
-        return None;
-    }
-    if let Ok(text) = std::str::from_utf8(bytes) {
-        return Some((TextEncoding::Utf8, text.to_owned()));
-    }
-
-    let mut detector = EncodingDetector::new();
-    detector.feed(bytes, true);
-    let encoding = detector.guess(None, true);
-    let (text, _, had_errors) = encoding.decode(bytes);
-    if had_errors {
-        return None;
-    }
-    if encoding == GBK {
-        Some((TextEncoding::Gbk, text.into_owned()))
-    } else if encoding == WINDOWS_1252 {
-        Some((TextEncoding::Windows1252, text.into_owned()))
-    } else {
-        None
-    }
-}
-
-fn detect_text(bytes: &[u8]) -> Option<(TextEncoding, LineEnding)> {
-    decode_text_bytes(bytes).map(|(encoding, text)| (encoding, detect_line_ending(&text)))
-}
-
-fn looks_binary(bytes: &[u8]) -> bool {
-    if bytes.is_empty() {
-        return false;
-    }
-    if bytes.contains(&0) {
-        return true;
-    }
-    let controls = bytes
-        .iter()
-        .filter(|byte| **byte < 0x20 && !matches!(**byte, b'\t' | b'\n' | b'\r' | 0x0c))
-        .count();
-    controls.saturating_mul(20) > bytes.len()
-}
-
-fn detect_line_ending(text: &str) -> LineEnding {
-    let bytes = text.as_bytes();
-    let mut crlf = 0;
-    let mut lf = 0;
-    let mut cr = 0;
-    let mut index = 0;
-    while index < bytes.len() {
-        match bytes[index] {
-            b'\r' if bytes.get(index + 1) == Some(&b'\n') => {
-                crlf += 1;
-                index += 2;
-            }
-            b'\r' => {
-                cr += 1;
-                index += 1;
-            }
-            b'\n' => {
-                lf += 1;
-                index += 1;
-            }
-            _ => index += 1,
-        }
-    }
-    match (crlf > 0, lf > 0, cr > 0) {
-        (false, false, false) => LineEnding::None,
-        (true, false, false) => LineEnding::Crlf,
-        (false, true, false) => LineEnding::Lf,
-        (false, false, true) => LineEnding::Cr,
-        _ => LineEnding::Mixed,
-    }
-}
-
 fn clean_line(value: &str) -> String {
     value.trim_end_matches(['\r', '\n']).to_owned()
 }
 
 fn normalize_line_endings(value: &str) -> String {
     value.replace("\r\n", "\n").replace('\r', "\n")
-}
-
-fn ensure_file(path: &Path) -> Result<(), DiffError> {
-    if !path.exists() {
-        return Err(DiffError::PathNotFound(path.to_path_buf()));
-    }
-    if !fs::metadata(path)
-        .map_err(|source| DiffError::Io {
-            path: path.to_path_buf(),
-            source,
-        })?
-        .is_file()
-    {
-        return Err(DiffError::PathNotFile(path.to_path_buf()));
-    }
-    Ok(())
-}
-
-fn file_size(path: &Path) -> Result<u64, DiffError> {
-    ensure_file(path)?;
-    fs::metadata(path)
-        .map(|metadata| metadata.len())
-        .map_err(|source| DiffError::Io {
-            path: path.to_path_buf(),
-            source,
-        })
 }

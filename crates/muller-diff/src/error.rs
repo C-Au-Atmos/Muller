@@ -32,3 +32,17 @@ pub enum DiffError {
     #[error("binary range length {requested} exceeds the {maximum} byte limit")]
     BinaryRangeTooLarge { requested: usize, maximum: usize },
 }
+
+impl From<muller_core::text::TextReadError> for DiffError {
+    fn from(error: muller_core::text::TextReadError) -> Self {
+        use muller_core::text::TextReadError;
+        match error {
+            TextReadError::Cancelled => Self::Cancelled,
+            TextReadError::PathNotFound(path) => Self::PathNotFound(path),
+            TextReadError::PathNotFile(path) => Self::PathNotFile(path),
+            TextReadError::Io { path, source } => Self::Io { path, source },
+            TextReadError::TooLarge { path, limit } => Self::TextTooLarge { path, limit },
+            TextReadError::NotText(path) => Self::NotText(path),
+        }
+    }
+}

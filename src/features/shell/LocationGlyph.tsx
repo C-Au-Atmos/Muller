@@ -13,19 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type LocationGlyphKind =
-  | "this-pc"
-  | "recycle-bin"
-  | "drive"
-  | "profile"
-  | "desktop"
-  | "documents"
-  | "downloads"
-  | "pictures"
-  | "music"
-  | "videos"
-  | "favorite"
-  | "folder";
+import type { LocationGlyphKind } from "./quickLocation";
 
 const LOCATION_GLYPHS: Record<LocationGlyphKind, LucideIcon> = {
   "this-pc": Monitor,

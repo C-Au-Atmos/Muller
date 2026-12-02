@@ -2,8 +2,8 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { useCallback, useState, type MouseEvent } from "react";
 
 import { useAppI18n } from "../../i18n/i18n";
-import { completeDirectoryPath } from "./windowsNavigationClient";
-import type { QuickLocation } from "./LocationRail";
+import { completeDirectoryPath } from "../../core/files/directoryClient";
+import type { QuickLocation } from "./quickLocation";
 import { LocationGlyph } from "./LocationGlyph";
 
 interface ClassicSidebarProps {

@@ -14,9 +14,12 @@ mod preview;
 mod recycle_bin;
 mod recycle_bin_probe;
 mod scan;
+mod sessions;
 mod space_cache;
 mod space_sniffer;
 mod startup_gate;
+mod sync;
+mod tasks;
 mod thumbnail;
 mod windows_navigation;
 

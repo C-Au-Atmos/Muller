@@ -7,21 +7,13 @@
 
 mod atomic;
 mod document;
-mod error;
-mod file_ops;
-mod fingerprint;
-mod policy;
 mod recycle;
 
 pub use atomic::{RollbackReport, SaveReport, rollback_document, save_document};
 pub use document::{EditableDocument, EditableDocumentInfo, MAX_EDITABLE_BYTES, open_document};
-pub use error::MutationError;
-pub use file_ops::{
-    ConflictStrategy, EntryExpectation, EntryKind, TransferMode, TransferOutcome, TransferReport,
-    recycle_entry, rename_entry, transfer_entry, transfer_entry_as,
+pub use muller_core::file_ops::{
+    ConflictStrategy, EntryExpectation, EntryKind, FileFingerprint, MutationError, MutationPolicy,
+    Recycler, SystemRecycler, TransferMode, TransferOutcome, TransferReport, fingerprint_file,
+    parse_hash_hex, recycle_entry, rename_entry, transfer_entry, transfer_entry_as,
 };
-pub use fingerprint::{FileFingerprint, fingerprint_file, parse_hash_hex};
-pub use policy::MutationPolicy;
-pub use recycle::{
-    RecycleCandidate, RecycleFailure, RecycleReport, Recycler, SystemRecycler, recycle_candidates,
-};
+pub use recycle::{RecycleCandidate, RecycleFailure, RecycleReport, recycle_candidates};

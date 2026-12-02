@@ -1,19 +1,15 @@
+import { usePreviewPinned } from "./features/preview/usePreviewPinned";
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  CircleAlert,
-  CheckCheck,
   Command,
   CopyCheck,
   Columns2,
-  Cpu,
   FolderOpen,
-  FolderPlus,
   FolderSearch,
   FolderTree,
   Globe2,
-  ListChecks,
   Maximize2,
   Minus,
   Minimize2,
@@ -21,16 +17,13 @@ import {
   PinOff,
   PanelTopClose,
   PanelTopOpen,
-  Play,
   Search,
   Settings as SettingsIcon,
-  Square,
   Trash2,
   X,
 } from "lucide-react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { open } from "@tauri-apps/plugin-dialog";
 import {
   useCallback,
   useEffect,
@@ -40,7 +33,6 @@ import {
   useState,
   Suspense,
   type CSSProperties,
-  type FormEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
@@ -57,60 +49,23 @@ import {
   type CompareNavigationState,
   type CompareWorkspaceHandle,
 } from "./features/compare/CompareWorkspace";
-import {
-  VirtualDuplicateList,
-  type VirtualDuplicateListHandle,
-} from "./features/dedup/VirtualDuplicateList";
-import { DuplicateGroupDetail } from "./features/dedup/DuplicateGroupDetail";
-import {
-  buildDuplicateRows,
-  filterDuplicateGroups,
-  formatBytes,
-} from "./features/dedup/duplicateListModel";
-import {
-  adoptDuplicateSuggestions,
-  applyDuplicateDecision,
-  confirmedDuplicatePaths,
-  type DuplicateDecision,
-} from "./features/dedup/duplicateDecisionModel";
-import type { DuplicateGroup, ScanPhase } from "./features/dedup/types";
-import { createInitialScanState } from "./features/dedup/scanState";
-import { useDedupScan } from "./features/dedup/useDedupScan";
-import { recycleDuplicates } from "./features/dedup/recycleClient";
-import { RecycleBinWorkspace } from "./features/recycle-bin/RecycleBinWorkspace";
-import { ALBUM_IMAGE_EXTENSIONS } from "./features/album/imageFormats";
+import { DedupWorkspace, type DedupSummary, type DedupWorkspaceHandle } from "./features/dedup/DedupWorkspace";
+import { ALBUM_IMAGE_EXTENSIONS } from "./core/files/imageFormats";
 import {
   BrowseWorkspace,
   type BrowseNavigationState,
   type BrowseComparisonRequest,
   type BrowseWorkspaceHandle,
 } from "./features/explorer/BrowseWorkspace";
-import { EntryPropertiesDialog } from "./features/explorer/ExplorerOverlays";
-import { DirectorySearchBar } from "./features/explorer/DirectorySearchBar";
-import { ImeAwareSearchInput } from "./features/explorer/ImeAwareSearchInput";
+import { ImeAwareSearchInput } from "./ui/files/ImeAwareSearchInput";
 import { NativeIndexerControl } from "./features/explorer/NativeIndexerControl";
-import { listDirectoryExtensions, warmGlobalSearchIndex, type DirectoryExtensionCount } from "./features/explorer/explorerClient";
-import {
-  createEntry,
-  createZip,
-  extractZip,
-  openNativePath,
-  openTerminal,
-  recycleEntry,
-  RecycleEntryChangedError,
-  renameEntry,
-  transferEntry,
-} from "./features/explorer/fileOperationsClient";
-import { displayPath } from "./features/explorer/pathDisplay";
+import { listDirectoryExtensions, warmGlobalSearchIndex, type DirectoryExtensionCount } from "./core/files/directoryClient";
+import { openNativePath } from "./core/files/fileOperationsClient";
+import { displayPath, isDriveRoot } from "./core/files/pathDisplay";
 import { ThisPcWorkspace } from "./features/explorer/ThisPcWorkspace";
-import type { DirectoryEntry, DirectoryQueryFilter, DirectorySearchMode, FileClipboardState } from "./features/explorer/types";
+import type { DirectoryEntry, DirectoryQueryFilter, DirectorySearchMode, FileClipboardState } from "./core/files/types";
 import { WorkspaceFilterMenu } from "./features/filter/WorkspaceFilterMenu";
-import { HomeDashboard } from "./features/home/HomeDashboard";
-import { SpaceSniffer } from "./features/space/SpaceSniffer";
-import { spaceParentPath } from "./features/space/spaceNavigation";
-import { spacePathAffected } from "./features/space/spaceHistory";
-import { spaceSnifferClient } from "./features/space/spaceSnifferClient";
-import type { SpaceContextAction, SpaceNode, SpaceScanProgress, SpaceSnifferHandle, SpaceNavigationState } from "./features/space/types";
+import type { SpaceNavigationState, SpaceSnifferHandle } from "./features/space/types";
 import {
   FlowBorder,
   type FlowBorderHandle,
@@ -119,13 +74,12 @@ import type {
   FlowBorderStats,
   FlowVisualState,
 } from "./features/flow-border/protocol";
-import { SettingsPage } from "./features/settings/SettingsPage";
-import { LocationRail, type QuickLocation } from "./features/shell/LocationRail";
+import { LocationRail } from "./features/shell/LocationRail";
+import type { QuickLocation } from "./features/shell/quickLocation";
 import { ExplorerAddressBar } from "./features/shell/ExplorerAddressBar";
 import {
   getShellLocations,
   listLogicalDrives,
-  completeDirectoryPath,
   type LogicalDrive,
   type ShellLocation,
 } from "./features/shell/windowsNavigationClient";
@@ -150,7 +104,6 @@ const INITIAL_STATS: FlowBorderStats = {
   messagesPerSecond: 0,
   drawCallsPerFrame: 4,
 };
-const EMPTY_SCAN_STATE = createInitialScanState();
 const DEFAULT_SIDEBAR_WIDTH = 210;
 const MIN_SIDEBAR_WIDTH = 160;
 const MAX_SIDEBAR_WIDTH = 360;
@@ -174,58 +127,18 @@ const SHELL_LOCATION_PRESENTATION: Partial<Record<string, {
   videos: { label: "knownFolderVideos", icon: "videos" },
 };
 
+const SpaceWorkspace = lazy(() => import("./features/space/SpaceWorkspace").then((module) => ({ default: module.SpaceWorkspace })));
+const RecycleBinWorkspace = lazy(() => import("./features/recycle-bin/RecycleBinWorkspace").then((module) => ({ default: module.RecycleBinWorkspace })));
+const HomeDashboard = lazy(() => import("./features/home/HomeDashboard").then((module) => ({ default: module.HomeDashboard })));
+const SettingsPage = lazy(() => import("./features/settings/SettingsPage").then((module) => ({ default: module.SettingsPage })));
+
 const ColorBendsBackground = lazy(async () => {
   const module = await import("./visual/ColorBendsBackground");
   return { default: module.ColorBendsBackground };
 });
 
-interface RecyclePromptItem {
-  path: string;
-  expectedBlake3: string;
-  size: number;
-  createdUnixMs: number | null;
-  modifiedUnixMs: number | null;
-  hardLinkCount: number;
-}
-
-interface RecyclePrompt {
-  items: RecyclePromptItem[];
-}
-
-const PHASE_LABELS: Record<ScanPhase, TranslationKey> = {
-  discovering: "phaseDiscovering",
-  fingerprinting: "phaseFingerprinting",
-  full_hashing: "phaseFullHashing",
-  complete: "statusComplete",
-};
-
-function isActiveScan(status: string): boolean {
-  return status === "starting" || status === "scanning";
-}
-
-function isDriveRoot(path: string): boolean {
-  return /^[a-z]:[\\/]?$/i.test(displayPath(path));
-}
-
 function isNetworkHostRoot(path: string): boolean {
   return /^\\\\[^\\/]+[\\/]?$/.test(displayPath(path));
-}
-
-function scanStatusKey(status: string): TranslationKey {
-  switch (status) {
-    case "starting":
-      return "statusStarting";
-    case "scanning":
-      return "statusScanning";
-    case "done":
-      return "statusComplete";
-    case "cancelled":
-      return "statusCancelled";
-    case "error":
-      return "statusFailed";
-    default:
-      return "statusReady";
-  }
 }
 
 interface AppProps {
@@ -233,13 +146,14 @@ interface AppProps {
 }
 
 export function App({ initialPath }: AppProps) {
+  const [previewPinned, updatePreviewPinned] = usePreviewPinned();
   const { state: workspaceState, activeTab, dispatch: dispatchWorkspace } =
     useWorkspaceState(initialPath);
   const updatePreviewWidth = useCallback((value: number) => {
     dispatchWorkspace({ type: "set-preview-width", value });
   }, [dispatchWorkspace]);
   const { preferences, updatePreferences, resetPreferences } = usePreferences();
-  const { t, formatNumber, formatDate } = useI18n(preferences.locale);
+  const { t, formatNumber } = useI18n(preferences.locale);
   const [systemRoute, setSystemRoute] = useState<"workspace" | "home" | "settings">("workspace");
   const [filterOpen, setFilterOpen] = useState(false);
   const [ribbonCollapsed, setRibbonCollapsed] = useState(() => {
@@ -272,9 +186,15 @@ export function App({ initialPath }: AppProps) {
   const browseRef = useRef<BrowseWorkspaceHandle>(null);
   const directorySearchRef = useRef<HTMLInputElement>(null);
   const searchModeMenuRef = useRef<HTMLDivElement>(null);
-  const scanCompletionRef = useRef({ source: "", candidates: [] as string[], index: -1, revision: 0 });
-  const duplicateListRef = useRef<VirtualDuplicateListHandle>(null);
-  const duplicateSearchRef = useRef<HTMLInputElement>(null);
+  const [hasOpenedDedup, setHasOpenedDedup] = useState(false);
+  useEffect(() => {
+    if (activePage === "duplicates") setHasOpenedDedup(true);
+  }, [activePage]);
+  const dedupRef = useRef<DedupWorkspaceHandle>(null);
+  const [dedupSummary, setDedupSummary] = useState<DedupSummary>({
+    active: false, status: "statusReady", locations: initialPath, selection: "0 / 0",
+  });
+  const scanActive = dedupSummary.active;
   const compareRef = useRef<CompareWorkspaceHandle>(null);
   const [compareOwners, setCompareOwners] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -285,7 +205,6 @@ export function App({ initialPath }: AppProps) {
         && Object.keys(next).every((id) => next[id] === current[id]) ? current : next;
     });
   }, [activeTab.id, activeTab.path, activeTool, workspaceState.tabs]);
-  const recycleCancelRef = useRef<HTMLButtonElement>(null);
   const pendingVelocity = useRef<number | null>(null);
   const velocityFrame = useRef<number | null>(null);
   const sidebarWidthRef = useRef(sidebarWidth);
@@ -294,40 +213,14 @@ export function App({ initialPath }: AppProps) {
     startX: number;
     startWidth: number;
   } | null>(null);
-  const [duplicateFocusPath, setDuplicateFocusPath] = useState<string | null>(null);
-  const [selectedDuplicatePaths, setSelectedDuplicatePaths] = useState<Set<string>>(new Set());
-  const [duplicateDecisions, setDuplicateDecisions] = useState<Map<string, DuplicateDecision>>(new Map());
-  const [duplicateDecisionError, setDuplicateDecisionError] = useState<string | null>(null);
-  const [openDuplicateGroupHash, setOpenDuplicateGroupHash] = useState<string | null>(null);
-  const duplicateAnchorPosition = useRef(-1);
-  const [duplicateSearchOpen, setDuplicateSearchOpen] = useState(false);
   const [searchModeMenuOpen, setSearchModeMenuOpen] = useState(false);
-  const [duplicateQuery, setDuplicateQuery] = useState("");
-  const [visualState, setVisualState] = useState<FlowVisualState>("idle");
-  const [scanRoot, setScanRoot] = useState(initialPath);
-  const [scanRoots, setScanRoots] = useState<string[]>([]);
   const [shellLocations, setShellLocations] = useState<ShellLocation[]>([]);
   const [logicalDrives, setLogicalDrives] = useState<LogicalDrive[]>([]);
   const [extensionOptions, setExtensionOptions] = useState<DirectoryExtensionCount[]>([]);
-  const [spaceRoot, setSpaceRoot] = useState<SpaceNode | null>(null);
-  const [spaceRootTabId, setSpaceRootTabId] = useState<string | null>(null);
-  const [spaceRootRequestId, setSpaceRootRequestId] = useState(0);
   const [spaceNavigation, setSpaceNavigation] = useState<SpaceNavigationState>({ path: initialPath, canBack: false, canForward: false, canUp: false });
   const [spaceAddress, setSpaceAddress] = useState(initialPath);
-  const spaceNavigationOwner = useRef<{ tabId: string; path: string } | null>(null);
-  const lastSpaceRefresh = useRef(0);
-  const [spaceProgress, setSpaceProgress] = useState<SpaceScanProgress>({ scanned: 0, total: null, phase: "idle" });
-  const [spaceRefreshToken, setSpaceRefreshToken] = useState(0);
-  const spaceScanController = useRef<AbortController | null>(null);
   const spaceRef = useRef<SpaceSnifferHandle>(null);
   const [spaceScanError, setSpaceScanError] = useState<string | null>(null);
-  const [spaceOperationError, setSpaceOperationError] = useState<string | null>(null);
-  const spaceOperationBusy = useRef(false);
-  const [spacePropertiesTarget, setSpacePropertiesTarget] = useState<DirectoryEntry | null>(null);
-  const spacePropertiesRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (spacePropertiesTarget) spacePropertiesRef.current?.querySelector("button")?.focus({ preventScroll: true });
-  }, [spacePropertiesTarget]);
   const [extensionsLoading, setExtensionsLoading] = useState(false);
   const [compareNavigation, setCompareNavigation] = useState<CompareNavigationState>({
     activePane: "left",
@@ -365,18 +258,13 @@ export function App({ initialPath }: AppProps) {
     canUndo: false,
   });
   const [browseAddress, setBrowseAddress] = useState(initialPath);
-  const [minSize, setMinSize] = useState("1024");
   const [depth, setDepth] = useState(3);
   const [stats, setStats] = useState(INITIAL_STATS);
   const [workerError, setWorkerError] = useState<string | null>(null);
-  const [recyclePrompt, setRecyclePrompt] = useState<RecyclePrompt | null>(null);
-  const [recycleBusy, setRecycleBusy] = useState(false);
-  const [recycleError, setRecycleError] = useState<string | null>(null);
   const [commandOpen, setCommandOpen] = useState(false);
   const [windowMaximized, setWindowMaximized] = useState(false);
   const [successToken, setSuccessToken] = useState(0);
   const [successMessage, setSuccessMessage] = useState("");
-  const [scanOwnerTabId, setScanOwnerTabId] = useState<string | null>(null);
   const { enabled: soundEnabled, play } = useInterfaceAudio({
     enabled: preferences.audioEnabled && preferences.audioVolume > 0,
     volume: preferences.audioVolume,
@@ -400,94 +288,11 @@ export function App({ initialPath }: AppProps) {
     };
   }, []);
 
-  const completeScanRoot = useCallback(async (reverse: boolean) => {
-    const state = scanCompletionRef.current;
-    let available = state.candidates;
-    if (available.length === 0 || (scanRoot !== state.source && !available.includes(scanRoot))) {
-      const revision = ++state.revision;
-      try {
-        available = await completeDirectoryPath(scanRoot);
-      } catch {
-        available = [];
-      }
-      if (revision !== state.revision || available.length === 0) return;
-      state.source = scanRoot;
-      state.candidates = available;
-      state.index = -1;
-    }
-    const next = reverse
-      ? (state.index <= 0 ? available.length - 1 : state.index - 1)
-      : (state.index + 1) % available.length;
-    state.index = next;
-    setScanRoot(available[next] ?? scanRoot);
-  }, [scanRoot]);
-
-  const resetScanCompletion = useCallback(() => {
-    scanCompletionRef.current = {
-      source: "",
-      candidates: [],
-      index: -1,
-      revision: scanCompletionRef.current.revision + 1,
-    };
-  }, []);
-  const { state: scanSessionState, start: startScan, cancel: cancelScan, removePaths: removeScannedPaths } = useDedupScan();
-  const scanState = scanOwnerTabId === null || scanOwnerTabId === activeTab.id
-    ? scanSessionState
-    : EMPTY_SCAN_STATE;
-  const previousScanStatus = useRef(scanSessionState.status);
   const explorerMode = systemRoute === "workspace" && (activeTool === "browse" || activeTool === "album");
   const isThisPc = activeTab.virtualLocation === "this-pc";
   const addressMode = explorerMode || (systemRoute === "workspace" && activeTool === "compare");
   const spaceMode = systemRoute === "workspace" && activeTool === "space";
   const locationMode = addressMode || spaceMode;
-  const cancelSpaceScan = useCallback(() => {
-    spaceScanController.current?.abort();
-    spaceScanController.current = null;
-    setSpaceProgress((previous) => previous.phase === "scanning" ? { ...previous, phase: "idle" } : previous);
-  }, []);
-  useEffect(() => {
-    if (systemRoute !== "workspace" || activeTool !== "space" || isThisPc || !activeTab.path.trim()) {
-      setSpaceRoot(null);
-      setSpaceScanError(null);
-      setSpaceProgress({ scanned: 0, total: null, phase: "idle" });
-      return;
-    }
-    const refreshing = lastSpaceRefresh.current !== spaceRefreshToken;
-    lastSpaceRefresh.current = spaceRefreshToken;
-    // Internal map navigation already owns the scan. Updating the shared tab
-    // path must not launch another scan or discard its history.
-    if (!refreshing && spaceRef.current && spaceNavigationOwner.current?.tabId === activeTab.id && spaceNavigationOwner.current.path === activeTab.path) return;
-    const controller = new AbortController();
-    spaceScanController.current = controller;
-    setSpaceRootTabId(activeTab.id);
-    setSpaceRootRequestId((request) => request + 1);
-    // Keep the map mounted so sidebar navigation retains its back/forward history.
-    setSpaceRoot({ id: activeTab.path, path: activeTab.path, name: activeTab.path.split(/[\\/]/).filter(Boolean).at(-1) ?? activeTab.path, kind: "folder", scanning: true });
-    setSpaceScanError(null);
-    setSpaceProgress({ scanned: 0, total: null, phase: "scanning" });
-    void spaceSnifferClient.scan(activeTab.path, controller.signal, (root, progress) => {
-      if (controller.signal.aborted || spaceScanController.current !== controller) return;
-      setSpaceRoot(root);
-      setSpaceProgress(progress);
-    })
-      .then((root) => {
-        if (!controller.signal.aborted && spaceScanController.current === controller) setSpaceRoot(root);
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted || spaceScanController.current !== controller) return;
-        if (error instanceof Error && error.name === "AbortError") {
-          setSpaceProgress((previous) => ({ ...previous, phase: "idle" }));
-          return;
-        }
-        const message = error instanceof Error ? error.message : String(error);
-        setSpaceScanError(message);
-        setSpaceProgress((previous) => ({ ...previous, phase: "error", message }));
-      });
-    return () => {
-      controller.abort();
-      if (spaceScanController.current === controller) spaceScanController.current = null;
-    };
-  }, [activeTab.id, activeTab.path, activeTool, isThisPc, systemRoute, spaceRefreshToken]);
   const filterCount = activeTab.filter.extensions.length + (activeTab.filter.date ? 1 : 0);
   const directoryFilter = useMemo<DirectoryQueryFilter>(() => {
     const date = activeTab.filter.date;
@@ -508,82 +313,6 @@ export function App({ initialPath }: AppProps) {
       sortDirection: "ascending",
     };
   }, [activeTab.filter, activeTool]);
-
-  const scanActive = isActiveScan(scanState.status);
-  const parsedMinSize = Number(minSize);
-  const effectiveScanRoots = useMemo(
-    () => [...new Set([scanRoot.trim(), ...scanRoots].filter(Boolean))],
-    [scanRoot, scanRoots],
-  );
-  const scanInputValid =
-    effectiveScanRoots.length > 0 &&
-    Number.isFinite(parsedMinSize) &&
-    parsedMinSize >= 0 &&
-    Number.isInteger(parsedMinSize);
-  const filteredDuplicateGroups = useMemo(
-    () => filterDuplicateGroups(scanState.groups, duplicateQuery),
-    [duplicateQuery, scanState.groups],
-  );
-  const duplicateRows = useMemo(
-    () => buildDuplicateRows(filteredDuplicateGroups),
-    [filteredDuplicateGroups],
-  );
-  const openDuplicateGroup = openDuplicateGroupHash === null
-    ? null
-    : scanState.groups.find((group) => group.full_hash === openDuplicateGroupHash) ?? null;
-  const openDuplicateGroupOrdinal = openDuplicateGroup === null
-    ? 0
-    : scanState.groups.indexOf(openDuplicateGroup) + 1;
-  const duplicateFilePositions = useMemo(
-    () =>
-      duplicateRows.flatMap((row, position) =>
-        row.kind === "file" ? [position] : [],
-      ),
-    [duplicateRows],
-  );
-  const selectedDuplicatePosition = duplicateRows.findIndex(
-    (row) => row.kind === "file" && row.file.path === duplicateFocusPath,
-  );
-  const selectedDuplicateRow = duplicateRows[selectedDuplicatePosition];
-  const selectedDuplicateFile =
-    selectedDuplicateRow?.kind === "file" ? selectedDuplicateRow.file : null;
-  const selectedDuplicateOrdinal = duplicateFilePositions.indexOf(
-    selectedDuplicatePosition,
-  );
-  const confirmedDuplicates = useMemo(
-    () => confirmedDuplicatePaths(scanState.groups, duplicateDecisions),
-    [duplicateDecisions, scanState.groups],
-  );
-  const cleanupCandidates = useMemo<RecyclePromptItem[]>(
-    () => scanState.groups.flatMap((group) => group.files.flatMap((file) =>
-      selectedDuplicatePaths.has(file.path) &&
-        confirmedDuplicates.has(file.path) &&
-        file.hard_link_count === 1 &&
-        group.full_hash.length === 64
-        ? [{
-            path: file.path,
-            expectedBlake3: group.full_hash,
-            size: file.size,
-            createdUnixMs: file.created_unix_ms,
-            modifiedUnixMs: file.modified_unix_ms,
-            hardLinkCount: file.hard_link_count,
-          }]
-        : [],
-    )),
-    [confirmedDuplicates, scanState.groups, selectedDuplicatePaths],
-  );
-  const canRecycleSelected = cleanupCandidates.length > 0 && scanState.status === "done";
-  const progressPercent =
-    scanState.progress?.total !== null && scanState.progress?.total !== undefined
-      ? Math.min(
-          100,
-          Math.round(
-            (scanState.progress.processed /
-              Math.max(scanState.progress.total, 1)) *
-              100,
-          ),
-        )
-      : null;
 
   const handleStats = useCallback((next: FlowBorderStats) => {
     setStats(next);
@@ -612,16 +341,10 @@ export function App({ initialPath }: AppProps) {
   }, [dispatchWorkspace]);
 
   const handleSpaceNavigation = useCallback((next: SpaceNavigationState) => {
-    spaceNavigationOwner.current = { tabId: activeTab.id, path: next.path };
-    // Internal navigation owns the current tree. Release the previous external
-    // scan result without changing its request identity or resetting map history.
-    setSpaceRoot((current) => current && current.path !== next.path && current.children
-      ? { id: current.id, path: current.path, name: current.name, kind: "folder", scanning: true }
-      : current);
     setSpaceNavigation(next);
     setSpaceAddress(next.path);
     dispatchWorkspace({ type: "update-active", patch: { path: next.path, title: next.path, virtualLocation: null } });
-  }, [activeTab.id, dispatchWorkspace]);
+  }, [dispatchWorkspace]);
 
   const activateTool = useCallback((tool: WorkspaceMode) => {
     setSystemRoute("workspace");
@@ -714,172 +437,6 @@ export function App({ initialPath }: AppProps) {
     });
   }, []);
 
-  const moveDuplicateSelection = useCallback(
-    (delta: number, extend = false) => {
-      if (duplicateFilePositions.length === 0) return;
-      const currentOrdinal = duplicateFilePositions.indexOf(selectedDuplicatePosition);
-      const origin = currentOrdinal < 0 ? 0 : currentOrdinal;
-      const nextOrdinal = Math.min(
-        Math.max(origin + delta, 0),
-        duplicateFilePositions.length - 1,
-      );
-      const nextPosition = duplicateFilePositions[nextOrdinal];
-      if (nextPosition === undefined) return;
-      const row = duplicateRows[nextPosition];
-      if (!row || row.kind !== "file") return;
-      setDuplicateFocusPath(row.file.path);
-      if (extend) {
-        const anchorPosition = duplicateAnchorPosition.current >= 0
-          ? duplicateAnchorPosition.current
-          : selectedDuplicatePosition;
-        const anchorOrdinal = Math.max(0, duplicateFilePositions.indexOf(anchorPosition));
-        const start = Math.min(anchorOrdinal, nextOrdinal);
-        const end = Math.max(anchorOrdinal, nextOrdinal);
-        setSelectedDuplicatePaths(new Set(
-          duplicateFilePositions.slice(start, end + 1).flatMap((position) => {
-            const candidate = duplicateRows[position];
-            return candidate?.kind === "file" ? [candidate.file.path] : [];
-          }),
-        ));
-      } else {
-        duplicateAnchorPosition.current = nextPosition;
-        setSelectedDuplicatePaths(new Set([row.file.path]));
-      }
-    },
-    [duplicateFilePositions, duplicateRows, selectedDuplicatePosition],
-  );
-
-  const selectDuplicatePosition = useCallback((
-    position: number,
-    modifiers: { ctrl: boolean; shift: boolean },
-  ) => {
-    const row = duplicateRows[position];
-    if (!row || row.kind !== "file") return;
-    setDuplicateFocusPath(row.file.path);
-    if (modifiers.shift) {
-      const targetOrdinal = duplicateFilePositions.indexOf(position);
-      const anchorPosition = duplicateAnchorPosition.current >= 0
-        ? duplicateAnchorPosition.current
-        : position;
-      const anchorOrdinal = Math.max(0, duplicateFilePositions.indexOf(anchorPosition));
-      const start = Math.min(anchorOrdinal, targetOrdinal);
-      const end = Math.max(anchorOrdinal, targetOrdinal);
-      const range = duplicateFilePositions.slice(start, end + 1).flatMap((candidatePosition) => {
-        const candidate = duplicateRows[candidatePosition];
-        return candidate?.kind === "file" ? [candidate.file.path] : [];
-      });
-      setSelectedDuplicatePaths((current) => new Set(modifiers.ctrl ? [...current, ...range] : range));
-      return;
-    }
-    duplicateAnchorPosition.current = position;
-    if (modifiers.ctrl) {
-      setSelectedDuplicatePaths((current) => {
-        const next = new Set(current);
-        if (next.has(row.file.path)) next.delete(row.file.path);
-        else next.add(row.file.path);
-        return next;
-      });
-    } else {
-      setSelectedDuplicatePaths(new Set([row.file.path]));
-    }
-  }, [duplicateFilePositions, duplicateRows]);
-
-  const selectAllDuplicateFiles = useCallback(() => {
-    const paths = duplicateFilePositions.flatMap((position) => {
-      const row = duplicateRows[position];
-      return row?.kind === "file" ? [row.file.path] : [];
-    });
-    setSelectedDuplicatePaths(new Set(paths));
-    const first = duplicateFilePositions[0];
-    const row = first === undefined ? null : duplicateRows[first];
-    if (row?.kind === "file") setDuplicateFocusPath(row.file.path);
-  }, [duplicateFilePositions, duplicateRows]);
-
-  const markDuplicatePath = useCallback((path: string, decision: DuplicateDecision) => {
-    const update = applyDuplicateDecision(
-      scanState.groups,
-      duplicateDecisions,
-      new Set([path]),
-      decision,
-    );
-    setDuplicateDecisions(update.decisions);
-    setDuplicateDecisionError(update.error);
-  }, [duplicateDecisions, scanState.groups]);
-
-  const showDuplicateGroup = useCallback((group: DuplicateGroup) => {
-    setDuplicateSearchOpen(false);
-    setOpenDuplicateGroupHash(group.full_hash);
-    play("navigate");
-  }, [play]);
-
-  const adoptSuggestions = useCallback(() => {
-    setDuplicateDecisions(adoptDuplicateSuggestions(scanState.groups));
-    setDuplicateDecisionError(null);
-  }, [scanState.groups]);
-
-  const selectConfirmedDuplicates = useCallback(() => {
-    setSelectedDuplicatePaths(new Set(confirmedDuplicates));
-    const first = duplicateRows.find(
-      (row) => row.kind === "file" && confirmedDuplicates.has(row.file.path),
-    );
-    if (first?.kind === "file") setDuplicateFocusPath(first.file.path);
-  }, [confirmedDuplicates, duplicateRows]);
-
-  const openDuplicateSearch = useCallback(() => {
-    setDuplicateSearchOpen(true);
-    window.requestAnimationFrame(() => {
-      duplicateSearchRef.current?.focus();
-      duplicateSearchRef.current?.select();
-    });
-  }, []);
-
-  const closeDuplicateSearch = useCallback(() => {
-    setDuplicateQuery("");
-    setDuplicateSearchOpen(false);
-    window.requestAnimationFrame(() => duplicateListRef.current?.focus());
-  }, []);
-
-  useEffect(() => {
-    if (selectedDuplicatePosition >= 0) return;
-    const first = duplicateFilePositions[0];
-    const row = first === undefined ? null : duplicateRows[first];
-    setDuplicateFocusPath(row?.kind === "file" ? row.file.path : null);
-  }, [duplicateFilePositions, duplicateRows, selectedDuplicatePosition]);
-
-  useEffect(() => {
-    duplicateListRef.current?.scrollToPosition(selectedDuplicatePosition);
-  }, [selectedDuplicatePosition]);
-
-  useEffect(() => {
-    const valid = new Set(scanState.groups.flatMap((group) => group.files.map((file) => file.path)));
-    setSelectedDuplicatePaths((current) => {
-      const next = new Set([...current].filter((path) => valid.has(path)));
-      return next.size === current.size ? current : next;
-    });
-  }, [scanState.groups]);
-
-  useEffect(() => {
-    if (openDuplicateGroupHash !== null && openDuplicateGroup === null) setOpenDuplicateGroupHash(null);
-  }, [openDuplicateGroup, openDuplicateGroupHash]);
-
-  useEffect(() => {
-    if (!recyclePrompt) return;
-    recycleCancelRef.current?.focus();
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || recycleBusy) return;
-      event.preventDefault();
-      setRecyclePrompt(null);
-      setRecycleError(null);
-    };
-    window.addEventListener("keydown", handleEscape);
-    return () => window.removeEventListener("keydown", handleEscape);
-  }, [recycleBusy, recyclePrompt]);
-
-  useEffect(() => {
-    const ownsVisibleScan = activeTool === "duplicates" && scanOwnerTabId === activeTab.id;
-    setVisualState(ownsVisibleScan && isActiveScan(scanSessionState.status) ? "scanning" : "idle");
-  }, [activeTab.id, activeTool, scanOwnerTabId, scanSessionState.status]);
-
   const handleSuccess = useCallback(
     (message: string) => {
       setSuccessMessage(message);
@@ -903,29 +460,8 @@ export function App({ initialPath }: AppProps) {
     }
   }, [activateTool, play]);
 
-  useEffect(() => {
-    const previous = previousScanStatus.current;
-    const ownsVisibleScan = activeTool === "duplicates" && scanOwnerTabId === activeTab.id;
-    let timeout: number | null = null;
-    if (previous === "scanning" && scanSessionState.status === "done") {
-      handleSuccess(t("duplicateScanComplete"));
-      if (ownsVisibleScan) {
-        setVisualState("success");
-        timeout = window.setTimeout(() => setVisualState("idle"), 1400);
-      }
-    } else if (previous === "scanning" && scanSessionState.status === "error" && ownsVisibleScan) {
-      setVisualState("danger");
-      timeout = window.setTimeout(() => setVisualState("idle"), 1800);
-    }
-    previousScanStatus.current = scanSessionState.status;
-    return () => {
-      if (timeout !== null) window.clearTimeout(timeout);
-    };
-  }, [activeTab.id, activeTool, handleSuccess, scanOwnerTabId, scanSessionState.status, t]);
-
-  useEffect(() => {
-    flowRef.current?.setState(visualState);
-  }, [visualState]);
+  const updateScanVisual = useCallback((state: FlowVisualState) => flowRef.current?.setState(state), []);
+  const playDedupNavigation = useCallback(() => play("navigate"), [play]);
 
   const navigate = useCallback((direction: "enter" | "back") => {
     const nextDepth = direction === "enter" ? depth + 1 : Math.max(0, depth - 1);
@@ -971,6 +507,7 @@ export function App({ initialPath }: AppProps) {
         setSystemRoute("workspace");
         return;
       }
+      if (systemRoute !== "workspace" && !["openBrowse", "openDuplicates", "openCompare"].includes(command)) return;
       if (command === "editAddress" && locationMode && !isThisPc) {
         event.preventDefault();
         window.dispatchEvent(new Event("muller:edit-address"));
@@ -1032,7 +569,7 @@ export function App({ initialPath }: AppProps) {
         "renameSelection", "goUp", "goBack", "goForward", "undo",
       ].includes(command)) return;
       if (command === "cancelScan" && !scanActive) return;
-      const fileCommand = new Set([
+      const fileCommand = [
         "copySelection",
         "cutSelection",
         "paste",
@@ -1045,7 +582,7 @@ export function App({ initialPath }: AppProps) {
         "refresh",
         "togglePreview",
         "selectAll",
-      ]).has(command);
+      ].includes(command);
       if (fileCommand && !addressMode && !(activeTool === "duplicates" && command === "selectAll")) return;
       if (command === "goBack" && !explorerNavigation.canBack) return;
       if (command === "goForward" && !explorerNavigation.canForward) return;
@@ -1065,11 +602,11 @@ export function App({ initialPath }: AppProps) {
           activateTool("compare");
           break;
         case "cancelScan":
-          cancelScan();
+          dedupRef.current?.cancel();
           break;
         case "moveNext":
           if (activeTool === "duplicates") {
-            moveDuplicateSelection(1, event.shiftKey);
+            dedupRef.current?.moveSelection(1, event.shiftKey);
             play("tick");
           } else if (activeTool === "compare") {
             compareRef.current?.moveSelection(1);
@@ -1081,7 +618,7 @@ export function App({ initialPath }: AppProps) {
           break;
         case "movePrevious":
           if (activeTool === "duplicates") {
-            moveDuplicateSelection(-1, event.shiftKey);
+            dedupRef.current?.moveSelection(-1, event.shiftKey);
             play("tick");
           } else if (activeTool === "compare") {
             compareRef.current?.moveSelection(-1);
@@ -1105,7 +642,7 @@ export function App({ initialPath }: AppProps) {
           break;
         case "movePageNext":
           if (activeTool === "duplicates") {
-            moveDuplicateSelection(14, event.shiftKey);
+            dedupRef.current?.moveSelection(14, event.shiftKey);
             play("tick");
           } else if (activeTool === "compare") {
             compareRef.current?.moveSelection(14);
@@ -1117,7 +654,7 @@ export function App({ initialPath }: AppProps) {
           break;
         case "movePagePrevious":
           if (activeTool === "duplicates") {
-            moveDuplicateSelection(-14, event.shiftKey);
+            dedupRef.current?.moveSelection(-14, event.shiftKey);
             play("tick");
           } else if (activeTool === "compare") {
             compareRef.current?.moveSelection(-14);
@@ -1164,7 +701,7 @@ export function App({ initialPath }: AppProps) {
           else browseRef.current?.recycleSelection();
           break;
         case "goUp":
-          browseRef.current?.up();
+          explorerRef.current?.up();
           break;
         case "goBack":
           explorerRef.current?.back();
@@ -1186,7 +723,7 @@ export function App({ initialPath }: AppProps) {
           else browseRef.current?.togglePreview();
           break;
         case "findInDirectory":
-          if (activeTool === "duplicates") openDuplicateSearch();
+          if (activeTool === "duplicates") dedupRef.current?.openSearch();
           else if (addressMode) {
             explorerRef.current?.findInDirectory();
             directorySearchRef.current?.focus();
@@ -1194,7 +731,7 @@ export function App({ initialPath }: AppProps) {
           }
           break;
         case "selectAll":
-          if (activeTool === "duplicates") selectAllDuplicateFiles();
+          if (activeTool === "duplicates") dedupRef.current?.selectAll();
           else if (explorerMode) browseRef.current?.selectAll();
           break;
       }
@@ -1210,7 +747,6 @@ export function App({ initialPath }: AppProps) {
     addressMode,
     locationMode,
     systemRoute,
-    cancelScan,
     dispatchWorkspace,
     explorerMode,
     browseNavigation.canUndo,
@@ -1219,12 +755,9 @@ export function App({ initialPath }: AppProps) {
     compareNavigation.canBack,
     compareNavigation.canForward,
     isThisPc,
-    moveDuplicateSelection,
     navigate,
-    openDuplicateSearch,
     play,
     scanActive,
-    selectAllDuplicateFiles,
   ]);
 
   useEffect(
@@ -1267,83 +800,10 @@ export function App({ initialPath }: AppProps) {
     return () => { current = false; };
   }, [browseNavigation.path, explorerMode, filterOpen, isThisPc]);
 
-  const handleStartScan = (event: FormEvent) => {
-    event.preventDefault();
-    if (!scanInputValid) return;
-    setDuplicateDecisions(new Map());
-    setSelectedDuplicatePaths(new Set());
-    setDuplicateDecisionError(null);
-    setDuplicateFocusPath(null);
-    setScanOwnerTabId(activeTab.id);
-    void startScan({
-      roots: effectiveScanRoots,
-      minSize: parsedMinSize,
-    });
-  };
-
-  const openRecycleConfirmation = () => {
-    if (!canRecycleSelected) return;
-    setRecycleError(null);
-    setRecyclePrompt({ items: cleanupCandidates });
-  };
-
-  const confirmRecycle = async () => {
-    if (!recyclePrompt || recycleBusy) return;
-    setRecycleBusy(true);
-    setRecycleError(null);
-    try {
-      const report = await recycleDuplicates(recyclePrompt.items.map((item) => ({
-        path: item.path,
-        expectedSize: item.size,
-        expectedBlake3: item.expectedBlake3,
-      })));
-      if (report.recycled.length > 0) {
-        removeScannedPaths(report.recycled);
-        const recycled = new Set(report.recycled.map((path) => displayPath(path).toLowerCase()));
-        setSelectedDuplicatePaths((current) => new Set(
-          [...current].filter((path) => !recycled.has(displayPath(path).toLowerCase())),
-        ));
-        setDuplicateDecisions((current) => new Map(
-          [...current].filter(([path]) => !recycled.has(displayPath(path).toLowerCase())),
-        ));
-      }
-      if (report.failures.length > 0) {
-        const failed = new Set(report.failures.map((failure) => displayPath(failure.path).toLowerCase()));
-        setRecyclePrompt({
-          items: recyclePrompt.items.filter((item) => failed.has(displayPath(item.path).toLowerCase())),
-        });
-        setRecycleError(report.failures.map((failure) => `${displayPath(failure.path)}: ${failure.message}`).join("\n"));
-      } else {
-        setRecyclePrompt(null);
-        handleSuccess(t("recycledDuplicates", { count: formatNumber(report.recycled.length) }));
-      }
-    } catch (error) {
-      setRecycleError(
-        error instanceof Error
-          ? error.message
-          : typeof error === "string"
-            ? error
-            : t("unableRecycle"),
-      );
-    } finally {
-      setRecycleBusy(false);
-    }
-  };
-
-  const progressDetail = scanState.error
-    ? scanState.error
-    : scanState.progress
-      ? t("progressFiles", {
-          processed: formatNumber(scanState.progress.processed),
-          total: scanState.progress.total === null ? t("unknown") : formatNumber(scanState.progress.total),
-        })
-      : t(scanStatusKey(scanState.status));
-
   useEffect(() => {
-    if (!isThisPc) setScanRoot(activeTab.path);
     setBrowseAddress(activeTab.path);
     setCompareAddress(activeTab.path);
-  }, [activeTab.id, activeTab.path, isThisPc]);
+  }, [activeTab.id, activeTab.path]);
 
   useEffect(() => {
     let current = true;
@@ -1364,12 +824,6 @@ export function App({ initialPath }: AppProps) {
     });
     return () => { current = false; };
   }, []);
-
-  useEffect(() => {
-    if (!scanOwnerTabId || workspaceState.tabs.some((tab) => tab.id === scanOwnerTabId)) return;
-    cancelScan();
-    setScanOwnerTabId(null);
-  }, [cancelScan, scanOwnerTabId, workspaceState.tabs]);
 
   const explorerNavigation =
     activeTool === "compare" ? compareNavigation : browseNavigation;
@@ -1479,133 +933,10 @@ export function App({ initialPath }: AppProps) {
     });
     if (mode === "album" || mode === "browse") browseRef.current?.navigateActive(location.target.path);
   };
-  const handleSpaceContextAction = useCallback((action: SpaceContextAction, node: SpaceNode | null, selection: readonly SpaceNode[] = []) => {
-    const items: DirectoryEntry[] = (selection.length > 0 ? selection : node ? [node] : []).map((entry) => ({
-      path: entry.path,
-      name: entry.name,
-      kind: entry.kind === "folder" ? "directory" : "file",
-      extension: entry.extension ?? null,
-      size: entry.kind === "folder" ? 0 : entry.bytes ?? entry.size ?? 0,
-      modifiedUnixMs: entry.modifiedAt ?? null,
-      hidden: false,
-    }));
-    const parentOf = (path: string) => spaceParentPath(path) ?? path;
-    const target = node?.path ?? activeTab.path;
-    const destination = node ? node.kind === "folder" ? node.path : parentOf(target) : activeTab.path;
-    const failed = (error: unknown) => setSpaceOperationError(error instanceof Error ? error.message : String(error));
-    const perform = (operation: () => Promise<unknown>) => {
-      setSpaceOperationError(null);
-      void Promise.resolve().then(operation).catch(failed);
-    };
-    const refreshChangedPaths = (paths: readonly string[]) => {
-      const map = spaceRef.current;
-      if (!map || paths.length === 0) return;
-      const currentPath = spaceNavigationOwner.current?.path ?? activeTab.path;
-      map.invalidatePaths(paths);
-      if (spacePathAffected(currentPath, paths)) setSpaceRefreshToken((value) => value + 1);
-    };
-    const mutate = (operation: () => Promise<readonly string[]>) => {
-      if (spaceOperationBusy.current) return;
-      spaceOperationBusy.current = true;
-      setSpaceOperationError(null);
-      void operation().then(refreshChangedPaths).catch(failed).finally(() => { spaceOperationBusy.current = false; });
-    };
-    if (action === "refresh") { setSpaceOperationError(null); refreshChangedPaths([activeTab.path]); return; }
-    if (action === "copy-path" || action === "copy-name") {
-      if (node) perform(async () => {
-        if (!navigator.clipboard) throw new Error(t("unableClipboard"));
-        await navigator.clipboard.writeText(action === "copy-path" ? node.path : node.name);
-      });
-      return;
-    }
-    if (action === "open") { if (node) perform(() => openNativePath(node.path)); return; }
-    if (action === "open-with") { if (node) perform(() => openNativePath(node.path, true)); return; }
-    if (action === "locate") {
-      const parent = parentOf(target);
-      dispatchWorkspace({ type: "update-active", patch: { mode: "browse", path: parent, title: parent, virtualLocation: null } });
-      browseRef.current?.navigateActive(parent);
-      return;
-    }
-    if (action === "copy" || action === "cut") {
-      if (items.length > 0) setFileClipboard({ mode: action === "copy" ? "copy" : "move", entries: items });
-      return;
-    }
-    if (action === "paste") {
-      const clipboard = fileClipboard;
-      if (!clipboard) return;
-      mutate(async () => {
-        const failures: DirectoryEntry[] = [];
-        const errors: string[] = [];
-        const changedPaths: string[] = [];
-        for (const entry of clipboard.entries) {
-          try {
-            const report = await transferEntry(entry.path, destination, clipboard.mode, "fail");
-            if (report.outcome !== "skipped") {
-              changedPaths.push(report.destination);
-              if (clipboard.mode === "move") changedPaths.push(entry.path);
-            }
-          }
-          catch (error) { failures.push(entry); errors.push(error instanceof Error ? error.message : String(error)); }
-        }
-        if (clipboard.mode === "move") setFileClipboard((current) => current === clipboard ? failures.length ? { ...clipboard, entries: failures } : null : current);
-        if (errors.length) {
-          refreshChangedPaths(changedPaths);
-          throw new Error(errors.join("\n"));
-        }
-        return changedPaths;
-      });
-      return;
-    }
-    if (action === "open-terminal") { perform(() => openTerminal(destination)); return; }
-    if (action === "rename") {
-      if (!node || spaceOperationBusy.current) return;
-      const nextName = window.prompt(t("newName"), node.name)?.trim();
-      if (nextName && nextName !== node.name) mutate(async () => {
-        const report = await renameEntry(node.path, nextName, "fail");
-        return report.outcome === "skipped" ? [] : [node.path, report.destination];
-      });
-      return;
-    }
-    if (action === "recycle") {
-      if (spaceOperationBusy.current || items.length === 0 || !window.confirm(`${t("recycleSelected")} (${items.length})`)) return;
-      mutate(async () => {
-        const results = await Promise.allSettled(items.map((entry) => recycleEntry(entry)));
-        const errors = results.flatMap((result) => result.status === "rejected" ? [result.reason instanceof RecycleEntryChangedError
-          ? t("recycleEntryChanged", { path: displayPath(result.reason.path) })
-          : result.reason instanceof Error ? result.reason.message : String(result.reason)] : []);
-        const changedPaths = items.flatMap((entry, index) => results[index]?.status === "fulfilled" ? [entry.path] : []);
-        if (errors.length) {
-          refreshChangedPaths(changedPaths);
-          throw new Error(errors.join("\n"));
-        }
-        return changedPaths;
-      });
-      return;
-    }
-    if (action === "new-folder" || action === "new-text-document" || action === "new-empty-file") {
-      const kind = action === "new-folder" ? "directory" : action === "new-text-document" ? "text_file" : "empty_file";
-      mutate(async () => [await createEntry(destination, kind)]);
-      return;
-    }
-    if (action === "compress-zip") {
-      if (items.length > 0) mutate(async () => [await createZip(items.map((entry) => entry.path), activeTab.path)]);
-      return;
-    }
-    if (action === "extract-current" || action === "extract-named") {
-      if (node?.kind === "file") mutate(async () => [await extractZip(node.path, destination, action === "extract-current" ? "current" : "named")]);
-      return;
-    }
-    if (action === "extract-choose") {
-      if (node?.kind === "file" && !spaceOperationBusy.current) perform(async () => {
-        const chosenDestination = await open({ directory: true, multiple: false, defaultPath: activeTab.path, title: t("chooseExtractionDestination") });
-        if (typeof chosenDestination === "string") mutate(async () => [await extractZip(node.path, chosenDestination, "current")]);
-      });
-      return;
-    }
-    if (action === "properties") {
-      if (node) setSpacePropertiesTarget(items.find((entry) => entry.path === node.path) ?? null);
-    }
-  }, [activeTab.path, dispatchWorkspace, fileClipboard, setFileClipboard, t]);
+  const locateSpaceFolder = useCallback((parent: string) => {
+    dispatchWorkspace({ type: "update-active", patch: { mode: "browse", path: parent, title: parent, virtualLocation: null } });
+    browseRef.current?.navigateActive(parent);
+  }, [dispatchWorkspace]);
   const openDrive = (path: string) => {
     dispatchWorkspace({
       type: "update-active",
@@ -1619,19 +950,6 @@ export function App({ initialPath }: AppProps) {
     type: activePathIsFavorite ? "remove-favorite" : "add-favorite",
     path: activeTab.path,
   });
-  const chooseScanRoots = async () => {
-    const selection = await open({
-      directory: true,
-      multiple: true,
-      defaultPath: scanRoot.trim() || undefined,
-      title: t("chooseFoldersToScan"),
-    });
-    if (!selection) return;
-    const roots = Array.isArray(selection) ? selection : [selection];
-    if (roots.length === 0) return;
-    setScanRoots(roots);
-    setScanRoot(roots[0] ?? scanRoot);
-  };
   const commandItems: readonly CommandPaletteItem[] = [
     {
       id: "browse",
@@ -1709,6 +1027,7 @@ export function App({ initialPath }: AppProps) {
     },
   ];
 
+  const loadingWorkspace = <div className="empty-result" role="status">{t("loading")}</div>;
   const SearchScopeIcon = explorerNavigation.searchMode === "global"
     ? Globe2
     : explorerNavigation.searchMode === "recursive"
@@ -2060,52 +1379,48 @@ export function App({ initialPath }: AppProps) {
         style={activeTool === "duplicates" ? { "--inspector-width": `${workspaceState.inspectorWidth}px` } as CSSProperties : undefined}
       >
         {systemRoute === "home" ? (
-          <HomeDashboard
-            currentPath={activeTab.path}
-            scanStatus={t(scanStatusKey(scanState.status))}
-            tabCount={workspaceState.tabs.length}
-            searchRoots={globalSearchRoots}
-            onOpen={activateTool}
-            onOpenSearchResult={openHomeSearchResult}
-            onClipboardChange={setFileClipboard}
-            onSuccess={handleSuccess}
-          />
+          <Suspense fallback={loadingWorkspace}>
+            <HomeDashboard
+              currentPath={activeTab.path}
+              scanStatus={t(dedupSummary.status)}
+              tabCount={workspaceState.tabs.length}
+              searchRoots={globalSearchRoots}
+              onOpen={activateTool}
+              onOpenSearchResult={openHomeSearchResult}
+              onClipboardChange={setFileClipboard}
+              onSuccess={handleSuccess}
+            />
+          </Suspense>
         ) : systemRoute === "settings" ? (
-          <SettingsPage preferences={preferences} onChange={updatePreferences} onReset={resetPreferences} />
+          <Suspense fallback={loadingWorkspace}>
+            <SettingsPage preferences={preferences} onChange={updatePreferences} onReset={resetPreferences} />
+          </Suspense>
         ) : null}
 
         {activeTool === "recycle-bin" ? (
-          systemRoute === "workspace" ? <RecycleBinWorkspace key={activeTab.id} onSoundEvent={(event) => play(event === "select" ? "action" : event === "error" ? "warning" : "success")} /> : null
+          systemRoute === "workspace" ? <Suspense fallback={loadingWorkspace}><RecycleBinWorkspace key={activeTab.id} onSoundEvent={(event) => play(event === "select" ? "action" : event === "error" ? "warning" : "success")} /></Suspense> : null
         ) : activeTool === "space" && systemRoute !== "workspace" ? null : activeTool === "space" && !isThisPc ? (
-          spaceRoot && spaceRootTabId === activeTab.id ? (
-            <SpaceSniffer
+          <Suspense fallback={loadingWorkspace}>
+            <SpaceWorkspace
               key={activeTab.id}
               ref={spaceRef}
+              path={activeTab.path}
               onNavigationChange={handleSpaceNavigation}
-              showBreadcrumbs={false}
+              onLocate={locateSpaceFolder}
+              onScanError={setSpaceScanError}
+              clipboard={fileClipboard}
+              onClipboardChange={setFileClipboard}
               mediaAutoplay={preferences.mediaAutoplay}
               onMediaAutoplayChange={(mediaAutoplay) => updatePreferences({ mediaAutoplay })}
               previewCount={preferences.spacePreviewCount}
               onPreviewCountChange={(spacePreviewCount) => updatePreferences({ spacePreviewCount })}
-              root={spaceRoot}
-              rootRequestId={spaceRootRequestId}
-              progress={spaceProgress}
-              operationError={spaceOperationError}
-              canPaste={Boolean(fileClipboard)}
-              client={spaceSnifferClient}
-              onCancelScan={cancelSpaceScan}
-              onSoundEvent={(event) => play(event === "open" ? "navigate" : event === "select" ? "action" : "navigate")}
-              onContextAction={handleSpaceContextAction}
+              onSoundEvent={(event) => play(event === "select" ? "action" : "navigate")}
             />
-          ) : (
-            <section className="result-pane" aria-live="polite">
-              <div className="scan-progress-row">
-                <span className="scan-status is-scanning">{spaceScanError ?? "Scanning space…"}</span>
-              </div>
-            </section>
-          )
+          </Suspense>
         ) : explorerTool && !isThisPc ? (
           <BrowseWorkspace
+            previewPinned={previewPinned}
+            onPreviewPinnedChange={updatePreviewPinned}
             key={activeTab.id}
             ref={browseRef}
             initialRoot={activeTab.path}
@@ -2132,205 +1447,13 @@ export function App({ initialPath }: AppProps) {
           />
         ) : systemRoute !== "workspace" ? null : explorerTool && isThisPc ? (
           <ThisPcWorkspace onOpenDrive={openDrive} />
-        ) : activeTool === "duplicates" ? (
-          <section
-            className={
-              openDuplicateGroup
-                ? "result-pane duplicate-result-pane has-group-detail"
-                : duplicateSearchOpen
-                ? "result-pane duplicate-result-pane has-search"
-                : "result-pane duplicate-result-pane"
-            }
-            aria-label={t("duplicateResults")}
-          >
-            <div className="result-toolbar scan-toolbar">
-              <form className="scan-actions" onSubmit={handleStartScan}>
-                <label className="scan-root-field">
-                  <FolderSearch size={16} />
-                  <input
-                    aria-label={t("scanLocation")}
-                    value={scanRoot}
-                    spellCheck={false}
-                    onChange={(event) => {
-                      resetScanCompletion();
-                      setScanRoot(event.target.value);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key !== "Tab") return;
-                      event.preventDefault();
-                      void completeScanRoot(event.shiftKey);
-                    }}
-                  />
-                </label>
-                <button className="icon-button" type="button" aria-label={t("chooseScanFolders")} title={t("chooseScanFolders")} onClick={() => void chooseScanRoots()}>
-                  <FolderPlus size={16} />
-                </button>
-                <label className="scan-min-size">
-                  <span>{t("minimumBytes")}</span>
-                  <input
-                    aria-label={t("minimumBytes")}
-                    type="number"
-                    min="0"
-                    step="1"
-                    inputMode="numeric"
-                    value={minSize}
-                    onChange={(event) => setMinSize(event.target.value)}
-                  />
-                </label>
-                <button
-                  className="command-button is-primary"
-                  type="submit"
-                  aria-label={t("startDuplicateScan")}
-                  title={scanActive ? t("restartScan") : t("startScan")}
-                  disabled={!scanInputValid}
-                >
-                  <Play size={15} fill="currentColor" />
-                  <span>{scanActive ? t("restart") : t("scan")}</span>
-                </button>
-                <button
-                  className="icon-button cancel-button"
-                  type="button"
-                  aria-label={t("cancelScan")}
-                  title={t("cancelScan")}
-                  disabled={!scanActive}
-                  onClick={cancelScan}
-                >
-                  <Square size={14} fill="currentColor" />
-                </button>
-                <button
-                  className={duplicateSearchOpen ? "icon-button is-active" : "icon-button"}
-                  type="button"
-                  aria-label={t("searchDuplicateResults")}
-                  title={t("searchDuplicateShortcut")}
-                  aria-pressed={duplicateSearchOpen}
-                  onClick={openDuplicateSearch}
-                >
-                  <Search size={15} />
-                </button>
-              </form>
-              {scanRoots.length > 0 ? (
-                <div className="scan-root-list" aria-label={t("scanRoots")}>
-                  {scanRoots.map((root) => (
-                    <span key={root} title={displayPath(root)}>
-                      {displayPath(root)}
-                      <button type="button" aria-label={t("removePath", { path: displayPath(root) })} onClick={() => setScanRoots((current) => current.filter((item) => item !== root))}><X size={14} /></button>
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-              <div className="scan-summary" aria-live="polite">
-                <span className={`scan-status is-${scanState.status}`}>
-                  {t(scanStatusKey(scanState.status))}
-                </span>
-                <strong>
-                  {duplicateQuery.trim()
-                    ? t("groupCount", { count: `${formatNumber(filteredDuplicateGroups.length)}/${formatNumber(scanState.groups.length)}` })
-                    : t("groupCount", { count: formatNumber(scanState.groups.length) })}
-                </strong>
-                <span>{t("reclaimable", { size: formatBytes(scanState.reclaimableBytes) })}</span>
-              </div>
-            </div>
-
-            {openDuplicateGroup ? (
-              <DuplicateGroupDetail
-                group={openDuplicateGroup}
-                ordinal={openDuplicateGroupOrdinal}
-                decisions={duplicateDecisions}
-                error={duplicateDecisionError}
-                onDecision={markDuplicatePath}
-                onBack={() => {
-                  setOpenDuplicateGroupHash(null);
-                  play("navigate");
-                }}
-              />
-            ) : (
-            <>
-            {duplicateSearchOpen ? (
-              <DirectorySearchBar
-                ref={duplicateSearchRef}
-                label={t("searchDuplicateResults")}
-                placeholder={t("filterDuplicatePaths")}
-                query={duplicateQuery}
-                status="ready"
-                resultCount={filteredDuplicateGroups.length}
-                totalCount={scanState.groups.length}
-                onQueryChange={setDuplicateQuery}
-                onCommit={() => duplicateListRef.current?.focus()}
-                onClose={closeDuplicateSearch}
-              />
-            ) : null}
-
-            <div className="duplicate-decision-toolbar">
-              <button className="command-button" type="button" disabled={scanState.groups.length === 0} onClick={adoptSuggestions}>
-                <CheckCheck size={15} /><span>{t("adoptSuggestions")}</span>
-              </button>
-              <button className="command-button" type="button" disabled={confirmedDuplicates.size === 0} onClick={selectConfirmedDuplicates}>
-                <ListChecks size={15} /><span>{t("selectConfirmedDup")}</span>
-              </button>
-              <button className="command-button" type="button" disabled={duplicateFilePositions.length === 0} onClick={selectAllDuplicateFiles}>
-                <ListChecks size={15} /><span>{t("selectAll")}</span>
-              </button>
-              <button className="command-button is-danger" type="button" disabled={!canRecycleSelected} onClick={openRecycleConfirmation}>
-                <Trash2 size={15} /><span>{t("reviewCleanupCount", { count: formatNumber(cleanupCandidates.length) })}</span>
-              </button>
-              {duplicateDecisionError ? <span className="duplicate-decision-error" role="alert">{duplicateDecisionError}</span> : null}
-            </div>
-
-            <div className="scan-progress-row">
-              <div
-                className="scan-progress-track"
-                role="progressbar"
-                aria-label={t("scanProgress")}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={progressPercent ?? undefined}
-              >
-                <span
-                  className={progressPercent === null && scanActive ? "is-indeterminate" : ""}
-                  style={{ width: progressPercent === null ? undefined : `${progressPercent}%` }}
-                />
-              </div>
-              <span className="scan-phase">
-                {scanState.progress
-                  ? t(PHASE_LABELS[scanState.progress.phase])
-                  : t(scanStatusKey(scanState.status))}
-              </span>
-              <span
-                className={scanState.error ? "scan-detail is-error" : "scan-detail"}
-                title={progressDetail}
-              >
-                {progressDetail}
-              </span>
-            </div>
-
-            <div className="column-headings duplicate-column-headings" aria-hidden="true">
-              <span>{t("file")}</span>
-              <span>{t("created")}</span>
-              <span>{t("modified")}</span>
-              <span>{t("size")}</span>
-              <span>{t("decision")}</span>
-            </div>
-            <VirtualDuplicateList
-              ref={duplicateListRef}
-              rows={duplicateRows}
-              focusPosition={selectedDuplicatePosition}
-              selectedPaths={selectedDuplicatePaths}
-              decisions={duplicateDecisions}
-              status={scanState.status}
-              onSelect={selectDuplicatePosition}
-              onDecision={markDuplicatePath}
-              onOpenGroup={showDuplicateGroup}
-              onScrollVelocity={sendScrollVelocity}
-            />
-            </>
-            )}
-          </section>
         ) : null}
 
         {workspaceState.tabs.filter((tab) => tab.id in compareOwners
           || (tab.id === activeTab.id && activeTool === "compare")).map((tab) => (
-          <CompareWorkspace
-            key={tab.id}
+          <CompareWorkspace key={tab.id}
+            previewPinned={previewPinned}
+            onPreviewPinnedChange={updatePreviewPinned}
             ref={tab.id === activeTab.id && activePage === "compare" ? compareRef : undefined}
             initialRoot={compareOwners[tab.id] ?? tab.path}
             routeVisible={tab.id === activeTab.id && activePage === "compare"}
@@ -2352,93 +1475,11 @@ export function App({ initialPath }: AppProps) {
           />
         ))}
 
-        {systemRoute === "workspace" && activeTool === "duplicates" ? (
-        <>
-        <button
-          className="inspector-resizer"
-          type="button"
-          role="separator"
-          aria-label={t("resizeScanInspector")}
-          aria-orientation="vertical"
-          aria-valuemin={220}
-          aria-valuemax={420}
-          aria-valuenow={Math.round(workspaceState.inspectorWidth)}
-          onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
-          onPointerMove={(event) => {
-            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-            const bounds = event.currentTarget.parentElement?.getBoundingClientRect();
-            if (bounds) dispatchWorkspace({ type: "set-inspector-width", value: bounds.right - event.clientX });
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-              event.preventDefault();
-              dispatchWorkspace({ type: "set-inspector-width", value: workspaceState.inspectorWidth + (event.key === "ArrowLeft" ? 8 : -8) });
-            }
-          }}
-        />
-        <aside className="inspector" aria-label={t("signalInspector")}>
-          <div className="inspector-heading">
-            <span>{t("signalInspector")}</span>
-            <Cpu size={16} />
-          </div>
-
-          <dl className="signal-grid">
-                <div>
-                  <dt>{t("task")}</dt>
-                  <dd>{scanState.taskId ?? t("notAssigned")}</dd>
-                </div>
-                <div>
-                  <dt>{t("phase")}</dt>
-                  <dd>
-                    {scanState.progress
-                      ? t(PHASE_LABELS[scanState.progress.phase])
-                      : t(scanStatusKey(scanState.status))}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t("processed")}</dt>
-                  <dd>{formatNumber(scanState.progress?.processed ?? scanState.stats?.files_seen ?? 0)}</dd>
-                </div>
-                <div>
-                  <dt>{t("candidates")}</dt>
-                  <dd>{formatNumber(scanState.progress?.candidate_files ?? scanState.stats?.head_tail_candidate_files ?? 0)}</dd>
-                </div>
-                <div>
-                  <dt>{t("bytesRead")}</dt>
-                  <dd>
-                    {formatBytes(
-                      scanState.progress?.bytes_read ?? scanState.stats?.bytes_read ?? 0,
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t("skipped")}</dt>
-                  <dd>{formatNumber(scanState.skipped.length)}</dd>
-                </div>
-          </dl>
-
-          <div className="selected-file">
-            <span>{t("selected")}</span>
-            <strong>{selectedDuplicateFile ? t("duplicateFile") : t("noFileSelected")}</strong>
-            <p>{displayPath(selectedDuplicateFile?.path ?? effectiveScanRoots.join("; "))}</p>
-          </div>
-
-          {scanState.error ? (
-            <div className="worker-warning scan-warning" role="alert">
-              <CircleAlert size={17} />
-              <span>{scanState.error}</span>
-            </div>
-          ) : null}
-
-          {workerError ? (
-            <div className="worker-warning" role="status">
-              <CircleAlert size={17} />
-              <span>{workerError}</span>
-            </div>
-          ) : null}
-        </aside>
-        </>
-        ) : null}
+        {(hasOpenedDedup || activePage === "duplicates") && <DedupWorkspace ref={dedupRef} tab={activeTab} tabs={workspaceState.tabs} visible={activePage === "duplicates"}
+          inspectorWidth={workspaceState.inspectorWidth} workerError={workerError}
+          onResizeInspector={(value) => dispatchWorkspace({ type: "set-inspector-width", value })}
+          onScrollVelocity={sendScrollVelocity} onNavigate={playDedupNavigation} onSuccess={handleSuccess}
+          onVisualState={updateScanVisual} onSummary={setDedupSummary} />}
         {filterOpen && explorerMode ? (
           <WorkspaceFilterMenu
             filter={activeTab.filter}
@@ -2456,7 +1497,7 @@ export function App({ initialPath }: AppProps) {
         </span>
         <span>
           {activePage === "duplicates"
-            ? effectiveScanRoots.map(displayPath).join("; ")
+            ? dedupSummary.locations
             : activePage === "recycle-bin"
               ? t("recycleBinTitle")
             : activePage === "compare"
@@ -2471,7 +1512,7 @@ export function App({ initialPath }: AppProps) {
         </span>
         <span className="key-buffer">
           {activePage === "duplicates"
-            ? t(scanStatusKey(scanState.status))
+            ? t(dedupSummary.status)
             : activePage === "recycle-bin"
               ? t("recycleBinTitle")
             : activePage === "compare"
@@ -2486,7 +1527,7 @@ export function App({ initialPath }: AppProps) {
         </span>
         <span className="status-selection">
           {activePage === "duplicates"
-            ? `${selectedDuplicateOrdinal < 0 ? 0 : selectedDuplicateOrdinal + 1} / ${duplicateFilePositions.length}`
+            ? dedupSummary.selection
             : activePage === "recycle-bin"
               ? ""
             : activePage === "compare"
@@ -2509,73 +1550,6 @@ export function App({ initialPath }: AppProps) {
         onClose={() => setCommandOpen(false)}
       />
       <SuccessBurst token={successToken} message={successMessage} />
-
-      {activePage === "space" && spacePropertiesTarget ? <div ref={spacePropertiesRef} onKeyDown={(event) => {
-        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setSpacePropertiesTarget(null); spaceRef.current?.focus(); }
-      }}><EntryPropertiesDialog entry={spacePropertiesTarget} onClose={() => { setSpacePropertiesTarget(null); spaceRef.current?.focus(); }} /></div> : null}
-
-      {recyclePrompt ? (
-        <div className="dialog-backdrop" role="presentation">
-          <section
-            className="confirmation-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="recycle-dialog-title"
-          >
-            <div className="confirmation-dialog-heading">
-              <Trash2 size={17} />
-              <h2 id="recycle-dialog-title">{t("reviewDuplicateCleanup")}</h2>
-            </div>
-            <dl>
-              <div><dt>{t("files")}</dt><dd>{formatNumber(recyclePrompt.items.length)}</dd></div>
-              <div><dt>{t("estimatedRelease")}</dt><dd>{formatBytes(recyclePrompt.items.reduce((total, item) => total + item.size, 0))}</dd></div>
-            </dl>
-            <div className="duplicate-cleanup-review">
-              {recyclePrompt.items.map((item) => (
-                <div key={item.path}>
-                  <span title={displayPath(item.path)}>{displayPath(item.path)}</span>
-                  <small>{t("cleanupFileDetail", {
-                    created: item.createdUnixMs === null ? t("unknown") : formatDate(item.createdUnixMs, { dateStyle: "short", timeStyle: "medium" }),
-                    modified: item.modifiedUnixMs === null ? t("unknown") : formatDate(item.modifiedUnixMs, { dateStyle: "short", timeStyle: "medium" }),
-                    size: formatBytes(item.size),
-                    count: formatNumber(item.hardLinkCount),
-                  })}</small>
-                  <button
-                    type="button"
-                    aria-label={t("removeFromCleanup", { path: displayPath(item.path) })}
-                    title={t("removeCleanup")}
-                    disabled={recycleBusy}
-                    onClick={() => setRecyclePrompt((current) => current ? { items: current.items.filter((candidate) => candidate.path !== item.path) } : null)}
-                  ><X size={14} /></button>
-                </div>
-              ))}
-            </div>
-            {recycleError ? <div className="dialog-error" role="alert">{recycleError}</div> : null}
-            <div className="confirmation-dialog-actions">
-              <button
-                ref={recycleCancelRef}
-                className="command-button"
-                type="button"
-                disabled={recycleBusy || recyclePrompt.items.length === 0}
-                onClick={() => {
-                  setRecyclePrompt(null);
-                  setRecycleError(null);
-                }}
-              >
-                {t("cancel")}
-              </button>
-              <button
-                className="command-button is-danger"
-                type="button"
-                disabled={recycleBusy}
-                onClick={() => void confirmRecycle()}
-              >
-                <Trash2 size={14} /> {recycleBusy ? t("moving") : t("moveToRecycleBin", { count: formatNumber(recyclePrompt.items.length) })}
-              </button>
-            </div>
-          </section>
-        </div>
-      ) : null}
       </div>
     </I18nProvider>
   );

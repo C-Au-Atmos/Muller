@@ -1,4 +1,4 @@
-import { displayPath } from "../explorer/pathDisplay";
+import { displayPath } from "../../core/files/pathDisplay";
 
 /** Scan real directories only: drive and UNC share roots have no scannable parent. */
 export function spaceParentPath(path: string): string | null {

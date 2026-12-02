@@ -3027,3 +3027,19 @@
   .settings-row > input[type="checkbox"]::before { content: none; }
   .settings-page .settings-segmented button.is-active { border-color: Highlight; }
 }
+
+/* A repeating row silhouette covers unmounted ranges while the scrollbar moves. */
+.stage7-shell .directory-list-spacer > .directory-scroll-placeholder {
+  --hint: color-mix(in srgb, var(--text-muted) 18%, transparent);
+  position: absolute;
+  inset-inline: 0 var(--directory-marquee-gutter, 22px);
+  width: auto;
+  padding: 0;
+  border: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 18px 16px, var(--hint) 4px, transparent 5px) 0 0 / 32px 32px repeat-y,
+    repeating-linear-gradient(to bottom, transparent 0 13px, var(--hint) 13px 19px, transparent 19px 32px) 39px 0 / min(26%, 132px) 32px repeat-y,
+    repeating-linear-gradient(to bottom, transparent 0 14px, var(--hint) 14px 18px, transparent 18px 32px) 88% 0 / min(9%, 48px) 32px repeat-y,
+    var(--surface-row);
+}

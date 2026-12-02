@@ -1,3 +1,5 @@
+use crate::sync::lock_unpoisoned;
+use muller_core::metadata::modified_unix_ms;
 use std::{
     collections::{HashMap, VecDeque},
     fs,
@@ -7,7 +9,6 @@ use std::{
         Arc, Condvar, Mutex,
         atomic::{AtomicU64, Ordering},
     },
-    time::UNIX_EPOCH,
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
@@ -470,11 +471,7 @@ fn load_shell_visual(
             request.path.display()
         ))
     })?;
-    let modified_unix_ms = metadata
-        .modified()
-        .ok()
-        .and_then(|value| value.duration_since(UNIX_EPOCH).ok())
-        .and_then(|value| u64::try_from(value.as_millis()).ok());
+    let modified_unix_ms = modified_unix_ms(&metadata);
     let physical_size = ((request.logical_size.clamp(16, 256) as f64)
         * request.scale_factor.clamp(1.0, 4.0))
     .round()
@@ -947,11 +944,7 @@ fn load_thumbnail(
     let canonical = fs::canonicalize(requested).map_err(|error| {
         ThumbnailError::Message(format!("cannot resolve {}: {error}", requested.display()))
     })?;
-    let modified_unix_ms = metadata
-        .modified()
-        .ok()
-        .and_then(|value| value.duration_since(UNIX_EPOCH).ok())
-        .and_then(|value| u64::try_from(value.as_millis()).ok());
+    let modified_unix_ms = modified_unix_ms(&metadata);
     let key = CacheKey {
         path: canonical,
         max_edge,
@@ -1012,12 +1005,6 @@ fn load_thumbnail(
     };
     lock_unpoisoned(&manager.inner.cache).insert(key, thumbnail.clone());
     Ok(thumbnail)
-}
-
-fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 #[cfg(test)]

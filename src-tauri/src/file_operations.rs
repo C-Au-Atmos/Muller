@@ -1,3 +1,5 @@
+use crate::sync::lock_unpoisoned;
+use muller_core::paths::{same_or_descendant, same_path};
 use std::{
     collections::HashMap,
     fs::{self, File},
@@ -8,7 +10,7 @@ use std::{
 };
 
 use muller_core::CancellationToken;
-use muller_mutate::{
+use muller_core::file_ops::{
     ConflictStrategy, EntryExpectation, MutationPolicy, TransferMode, TransferReport,
     recycle_entry as recycle_entry_core, rename_entry as rename_entry_core,
     transfer_entry as transfer_entry_core, transfer_entry_as as transfer_entry_as_core,
@@ -479,7 +481,7 @@ fn organize_files_by_keyword(
         return Err("keyword cannot be empty".to_owned());
     }
     if same_path(&source_directory, &destination_directory)
-        || !path_is_same_or_descendant(&destination_directory, &source_directory)
+        || !same_or_descendant(&destination_directory, &source_directory)
     {
         return Err("the destination directory must be inside the source directory".to_owned());
     }
@@ -555,7 +557,7 @@ fn collect_keyword_matches(
                 }
             };
             let path = entry.path();
-            if path_is_same_or_descendant(&path, destination_directory) {
+            if same_or_descendant(&path, destination_directory) {
                 continue;
             }
             let metadata = match fs::symlink_metadata(&path) {
@@ -649,28 +651,6 @@ fn validate_entry_name(name: &str) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-fn same_path(left: &Path, right: &Path) -> bool {
-    path_key(left) == path_key(right)
-}
-
-fn path_is_same_or_descendant(path: &Path, parent: &Path) -> bool {
-    let path = path_key(path);
-    let parent = path_key(parent).trim_end_matches(['\\', '/']).to_owned();
-    path == parent
-        || path
-            .strip_prefix(&parent)
-            .is_some_and(|rest| rest.starts_with(['\\', '/']))
-}
-
-fn path_key(path: &Path) -> String {
-    let value = path.to_string_lossy().replace('/', "\\");
-    if cfg!(windows) {
-        value.to_lowercase()
-    } else {
-        value
-    }
 }
 
 fn unique_destination(directory: &Path, stem: &str, extension: &str) -> PathBuf {
@@ -1131,12 +1111,6 @@ fn shell_path_for_user(path: &std::path::Path) -> PathBuf {
         value
     };
     PathBuf::from(std::ffi::OsString::from_wide(&shell_path))
-}
-
-fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 #[cfg(not(windows))]

@@ -100,6 +100,30 @@ test("Album includes camera RAW files and renders their Shell preview", async ({
   await expect(page.locator(".preview-panel")).toContainText("image-0.cr3");
 });
 
+test("Album queries only its active pane and restores both panes on return", async ({ page }) => {
+  await installAlbumDirectoryMock(page, 128);
+  await page.goto("/");
+  const right = page.locator(".directory-pane").nth(1);
+  await right.getByText("image-0.cr3", { exact: true }).click();
+  await page.getByRole("button", { name: /Album/ }).click();
+  const pane = page.locator(".directory-pane");
+  await expect(pane).toHaveCount(1);
+  await expect(pane.locator(".directory-pane-heading strong")).toHaveText("RIGHT");
+  await expect(pane.locator(".directory-tile").first()).toBeVisible();
+  const countAlbumQueries = () => page.evaluate(() => {
+    const runtime = globalThis as typeof globalThis & { __mullerAlbumFilters: string[][] };
+    return runtime.__mullerAlbumFilters.filter(extensions => extensions.includes("cr3")).length;
+  });
+  expect(await countAlbumQueries()).toBe(1);
+  await page.getByRole("button", { name: "Refresh", exact: true }).first().click();
+  await expect.poll(countAlbumQueries).toBe(2);
+  await page.getByRole("button", { name: "Browse", exact: true }).click();
+  await expect(pane).toHaveCount(2);
+  for (const visiblePane of await pane.all()) {
+    await expect(visiblePane.getByText("image-0.cr3", { exact: true })).toBeVisible();
+  }
+});
+
 test("Album and the preview panel play GIF files from the original source", async ({ page }) => {
   await installAlbumDirectoryMock(page, 4);
   await page.goto("/");

@@ -21,7 +21,7 @@ import {
   setAutostartEnabled,
   setCloseBehavior,
 } from "../lifecycle/lifecycleClient";
-import { openNativePath } from "../explorer/fileOperationsClient";
+import { openNativePath } from "../../core/files/fileOperationsClient";
 
 interface SettingsPageProps {
   preferences: AppPreferencesV1;

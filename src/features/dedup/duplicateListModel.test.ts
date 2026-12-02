@@ -1,9 +1,9 @@
+import { formatBytes } from "../../ui/formatBytes";
 import { describe, expect, it } from "vitest";
 
 import {
   buildDuplicateRows,
   filterDuplicateGroups,
-  formatBytes,
 } from "./duplicateListModel";
 import type { DuplicateGroup } from "./types";
 
