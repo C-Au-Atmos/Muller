@@ -687,14 +687,19 @@ pub async fn resolve_directory_entries(
 }
 
 #[tauri::command]
-pub fn locate_directory_entry(
+pub async fn locate_directory_entry(
     manager: State<'_, ExplorerManager>,
     session_id: u64,
     prefix: String,
     start_after: Option<usize>,
     query: String,
 ) -> Result<Option<LocatedDirectoryEntry>, String> {
-    manager.locate(session_id, &prefix, start_after, &query)
+    let manager = manager.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        manager.locate(session_id, &prefix, start_after, &query)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -703,7 +708,15 @@ pub fn close_directory_session(manager: State<'_, ExplorerManager>, session_id: 
 }
 
 #[tauri::command]
-pub fn list_directory_extensions(path: PathBuf) -> Result<Vec<DirectoryExtensionCount>, String> {
+pub async fn list_directory_extensions(
+    path: PathBuf,
+) -> Result<Vec<DirectoryExtensionCount>, String> {
+    tauri::async_runtime::spawn_blocking(move || directory_extensions(path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn directory_extensions(path: PathBuf) -> Result<Vec<DirectoryExtensionCount>, String> {
     let mut counts = BTreeMap::<String, u64>::new();
     let entries =
         fs::read_dir(&path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;

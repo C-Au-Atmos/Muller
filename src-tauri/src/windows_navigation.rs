@@ -51,8 +51,10 @@ pub fn get_shell_locations(app: AppHandle) -> Vec<ShellLocation> {
 }
 
 #[tauri::command]
-pub fn complete_directory_path(input: String) -> Result<Vec<PathBuf>, String> {
-    complete_path(&input)
+pub async fn complete_directory_path(input: String) -> Result<Vec<PathBuf>, String> {
+    tauri::async_runtime::spawn_blocking(move || complete_path(&input))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 fn complete_path(input: &str) -> Result<Vec<PathBuf>, String> {
@@ -208,14 +210,16 @@ fn wide_ptr_to_string(pointer: *const u16) -> String {
 }
 
 #[tauri::command]
-pub fn list_logical_drives() -> Result<Vec<LogicalDrive>, String> {
-    platform_drives()
+pub async fn list_logical_drives() -> Result<Vec<LogicalDrive>, String> {
+    tauri::async_runtime::spawn_blocking(platform_drives)
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 // Compatibility for pre-7.9 frontends that shipped the command name with an extra `r`.
 #[tauri::command]
-pub fn list_logical_drivers() -> Result<Vec<LogicalDrive>, String> {
-    list_logical_drives()
+pub async fn list_logical_drivers() -> Result<Vec<LogicalDrive>, String> {
+    list_logical_drives().await
 }
 
 #[cfg(windows)]
