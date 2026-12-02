@@ -16,12 +16,26 @@ export function LineSidebar({ items, icons, selected, onChange, onTick, classNam
   const listRef = useRef<HTMLUListElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const targets = useRef<number[]>([]);
+  const pendingY = useRef<number | null>(null);
   const current = useRef<number[]>([]);
   const frame = useRef<number | null>(null);
   const previous = useRef(0);
   const selectedRef = useRef(selected);
 
   const renderFrame = useCallback((time: number) => {
+    const list = listRef.current;
+    if (pendingY.current !== null && list && list.children.length) {
+      // The list is a gapless column of equal-height rows, including at compact widths.
+      const bounds = list.getBoundingClientRect();
+      const rowHeight = bounds.height / list.children.length;
+      const y = pendingY.current - bounds.top;
+      for (let index = 0; index < list.children.length; index++) {
+        const distance = Math.abs(y - (index + 0.5) * rowHeight);
+        const raw = Math.max(0, 1 - distance / 100);
+        targets.current[index] = raw * raw * (3 - 2 * raw);
+      }
+      pendingY.current = null;
+    }
     const delta = Math.min((time - previous.current) / 1000, 0.05);
     previous.current = time;
     const factor = 1 - Math.exp(-delta / 0.1);
@@ -31,7 +45,8 @@ export function LineSidebar({ items, icons, selected, onChange, onTick, classNam
       const destination = Math.max(targets.current[index] ?? 0, index === selectedRef.current ? 1 : 0);
       const value = (current.current[index] ?? 0) + (destination - (current.current[index] ?? 0)) * factor;
       current.current[index] = Math.abs(destination - value) < 0.001 ? destination : value;
-      item.style.setProperty("--line-effect", current.current[index]?.toFixed(4) ?? "0");
+      const effect = String(Number(current.current[index]?.toFixed(4)));
+      if (item.style.getPropertyValue("--line-effect") !== effect) item.style.setProperty("--line-effect", effect);
       if (current.current[index] !== destination) moving = true;
     });
     frame.current = moving && document.visibilityState === "visible" ? requestAnimationFrame(renderFrame) : null;
@@ -66,19 +81,12 @@ export function LineSidebar({ items, icons, selected, onChange, onTick, classNam
   }, [ensureFrame, stopFrame]);
 
   const handlePointerMove = (event: PointerEvent<HTMLUListElement>) => {
-    const list = listRef.current;
-    if (!list) return;
-    itemRefs.current.forEach((item, index) => {
-      if (!item) return;
-      const bounds = item.getBoundingClientRect();
-      const distance = Math.abs(event.clientY - (bounds.top + bounds.height / 2));
-      const raw = Math.max(0, 1 - distance / 100);
-      targets.current[index] = raw * raw * (3 - 2 * raw);
-    });
+    pendingY.current = event.clientY;
     ensureFrame();
   };
   const handlePointerLeave = () => {
-    targets.current = items.map(() => 0);
+    pendingY.current = null;
+    targets.current = [];
     ensureFrame();
   };
 

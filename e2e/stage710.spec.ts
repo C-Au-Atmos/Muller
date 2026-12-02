@@ -1267,6 +1267,40 @@ test("Option Wheel previews 100 wheel steps without navigation or tab creation",
   await expect(page.locator(".stage7-shell")).toHaveAttribute("data-workspace-mode", "browse");
 });
 
+test("Line Sidebar coalesces hover geometry and uses the last pointer position", async ({ page }) => {
+  await installDesktopMock(page, "line");
+  await page.goto("/");
+  const list = page.locator(".line-sidebar ul");
+  await expect(list.locator("button")).toHaveCount(6);
+  const result = await list.evaluate(async (element) => {
+    const buttons = Array.from(element.querySelectorAll("button"));
+    const last = buttons[buttons.length - 1];
+    const lastBounds = last.getBoundingClientRect();
+    // The probe forwards the original DOM receiver with read.call(this).
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const read = Element.prototype.getBoundingClientRect;
+    let reads = 0;
+    Element.prototype.getBoundingClientRect = function () {
+      if (this === element || buttons.includes(this as HTMLButtonElement)) reads++;
+      return read.call(this);
+    };
+    try {
+      for (let step = 0; step < 100; step++) {
+        element.dispatchEvent(new PointerEvent("pointermove", {
+          bubbles: true, clientY: lastBounds.top + lastBounds.height / 2 + step - 99,
+        }));
+      }
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      return { reads, effect: Number(last.style.getPropertyValue("--line-effect")) };
+    } finally {
+      Element.prototype.getBoundingClientRect = read;
+    }
+  });
+  expect(result.reads).toBe(1);
+  expect(result.effect).toBeGreaterThan(0);
+});
+
 test("Line Sidebar visual markers track the real button rect and clicks open that item", async ({ page }) => {
   await installDesktopMock(page, "line");
   await page.goto("/");
