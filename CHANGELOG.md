@@ -2,6 +2,14 @@
 
 All notable changes to Muller are documented in this file.
 
+## [0.1.6-beta.3] - 2026-12-02
+
+- Rapid scrollbar jumps show row placeholders while directory pages load. Browsing and search retain a bounded page cache, and Album loads only its visible pane.
+- Compare sends file actions to the active browser pane. Dragging files from recursive and global search uses the selected search results, including items outside the visible page.
+- Browse and Space share clipboard transfers. A partial move keeps the remaining files available to retry and preserves any newer clipboard selection.
+- Duplicate scans, selection and cleanup now belong to their workspace. Large selections use an index, and outdated path suggestions are discarded.
+- File operations share the same native path, identity and conflict checks across workspaces.
+
 ## [0.1.6-beta.2] - 2026-12-01
 
 - Option Wheel follows dragging directly and settles faster after repeated or reversed scrolling.
