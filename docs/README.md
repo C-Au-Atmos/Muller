@@ -16,7 +16,8 @@ Stage 资料已经归档，不再与活动版本混放。
   - [原始输入](V0.1.6/01-original-input.md)
   - [评审记录](V0.1.6/02-review.md)
   - [执行计划](V0.1.6/03-execution.md)
-  - 计划入口已建立，三个阶段分支源于验证后 master `c4f24ab`；尚无已接受的新产品功能或发布日期。既有 Windows 原生/安装验证候选仍为 `Needs information`。
+  - [插件接口研究](architecture/plugin-study/Muller-Core-Research.md) · [架构图册 PDF](architecture/plugin-study/Muller-Architecture.pdf) · [交互原型](architecture/plugin-study/Muller-Plugins.html)
+  - 插件方向处于研究阶段，下载图册及原型 HTML 后可在本地浏览器离线打开。
 
 ## 历史版本
 
