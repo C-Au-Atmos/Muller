@@ -160,3 +160,12 @@ REQ-0.1.6-009 · Accepted。修正经典树长名称图标压缩，双击专用�
 - 盘点现有 TS、Rust、原生命令及其所有者，定位接口成本和模块依赖。
 - 给出插件制度、性能预算、故障隔离、迁移评审条件，以及现状、目标和命令时序图。样本数据与拟定阈值注明口径。
 - 使用独立离线界面原型演示，验证交互、键盘和布局。产品变更、实际插件安装和发版另行评审。
+
+**REQ-0.1.6-010 · 研究交付，2026-12-29**
+
+[研究与接口建议](../architecture/plugin-study/Muller-Core-Research.md) · [SVG 总图](../architecture/plugin-study/Muller-Architecture.svg) · [离线图册](../architecture/plugin-study/Muller-Architecture.html) · [14 页 PDF](../architecture/plugin-study/Muller-Architecture.pdf) · [交互原型](../architecture/plugin-study/Muller-Plugins.html)
+
+- 取自开发提交 `cdbaa4e` 的独立快照。109 个生产 TS/TSX 模块，15 个功能目录，68 条应用原生命令，12 个托管状态。PDF 附录中的每个命令与实现模块和注册表逐项核对。
+- 选区解析实验覆盖 1,000、10 万、20 万条记录，2,430 组等价检查。独立 Edge 实验覆盖最多 200 份清单、512 条字段投影和 Worker 首次消息。测量边界和候选性能预算见研究稿第 9 节。
+- 纯矩形配色原型在 Edge 1360×840 和 375×812 下验证示例导入、拒绝不兼容清单、授权与撤权、选区切换取消、键盘命令、移除和重置。桌面端另测连续三次模拟超时隔离与恢复。布局额外检查 1440×900、760×520、390×844、844×390。离线 HTML 不接入文件系统或产品运行时。
+- 交付状态为研究完成。生产运行器、真实权限校验、性能准入与产品发布仍需独立立项。
