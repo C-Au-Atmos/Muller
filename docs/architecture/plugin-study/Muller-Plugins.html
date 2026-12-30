@@ -277,6 +277,85 @@ select option{background:white}
 body:has(#chooser){overflow:hidden}
 @media(max-width:730px){.side-foot{position:static}.work{scroll-margin-top:4px}}
 
+:root[data-mode=A]{background:#f6f6f5;color:#121212;--ink:#101010}
+[data-mode=A] .top{background:white;color:#111;border-bottom:1px solid #dedede}
+[data-mode=A] .top :is(.tools,.badge,.nav a){color:#545454}
+[data-mode=A] .nav a[aria-current]{color:#080808;box-shadow:inset 0 -3px black}
+.rack{max-width:886px;margin:auto;padding:40px 42px 70px;overflow:clip}
+.rack-head h1{font-size:29px;letter-spacing:-1px}
+.rack-tools{margin:20px 0 25px;border-bottom:1px solid #d9d9d9;padding-bottom:14px;gap:10px}
+.rack-tools .search{width:208px;min-height:34px;margin:0;background:white;border:1px solid #ccc}
+.rack-tools .search:focus-within{outline:1px solid black}
+.rack-tools input::placeholder{color:#747474}
+.rack-tools .filter{margin:0;gap:0}
+.rack-tools .filter button{color:#525252;padding:7px 13px}
+.rack-tools .filter [aria-pressed=true]{color:white;background:#111}
+.rack .items{display:grid;grid-template-columns:1fr;gap:25px;border:0}
+.cartridge{min-width:0;container-type:inline-size}
+.unit{height:clamp(110px,16cqw,140px);position:relative;display:flex;align-items:stretch;color:white;isolation:isolate;--pad:clamp(6px,1cqw,9px)}
+.unit:before{content:"";position:absolute;inset:0 14% 0 0;background:#070707;box-shadow:5px 13px 14px -7px #0005;z-index:-1}
+.unit button{position:relative;background:transparent;box-shadow:none!important;display:flex;align-items:center}
+.unit button:focus-visible{outline:3px solid var(--paint);outline-offset:3px}
+.face{flex:1;min-width:0;padding:var(--pad);gap:5cqw;text-align:left;overflow:hidden}
+.swatch{height:100%;aspect-ratio:1;background:var(--paint);color:#111;display:grid;place-items:center;flex:none}
+.swatch svg{width:39%;height:39%;stroke-width:1.65}
+.lettering{display:grid;gap:8px;min-width:0}
+.lettering strong{font-size:clamp(20px,3.2cqw,30px);letter-spacing:.02em;font-weight:500}
+.lettering>span{font-size:clamp(13px,1.9cqw,17px);color:#cfcfd0}
+.plug{width:32%;justify-content:flex-end;gap:3.5cqw;padding-block:var(--pad);padding-right:0}
+.contacts{display:grid;grid-template-columns:4fr 1fr 4fr;gap:2.3cqw;width:17cqw;flex:none;height:100%}
+.contacts i{background:var(--paint);box-shadow:7px 13px 13px -6px #0004;transition:transform .26s cubic-bezier(.2,.72,.2,1)}
+.power-label{display:flex;gap:6px;align-items:center;font-size:14px;color:#eee;white-space:nowrap}
+.live .power-label{color:var(--paint)}
+.live .contacts{gap:1.1cqw;transform:translateX(-1.7cqw)}
+.live .contacts i{box-shadow:0 0 15px color-mix(in srgb,var(--paint) 45%,transparent),6px 12px 12px -7px #0004}
+.live .unit:after{content:"";position:absolute;bottom:0;left:0;width:84%;height:3px;background:var(--paint);pointer-events:none}
+.pulse{position:absolute;inset:0;opacity:0;pointer-events:none;background:linear-gradient(100deg,transparent 15%,var(--paint) 55%,transparent 85%)}
+.rack .work{margin-top:15px;background:white;padding:18px 24px 23px;border-left:6px solid var(--paint);gap:20px}
+.rack .work h3{font-size:17px}
+.rack-tabs{display:flex;gap:18px}
+.rack-tabs button{padding:6px 0;border-bottom:3px solid transparent;color:#555}
+.rack-tabs button[aria-pressed=true]{color:black;font-weight:600;border-color:var(--paint)}
+.rack .work .block{margin-top:0}
+.rack .work .metric strong{font-size:30px}
+.rack .work .meter i{background:var(--paint)}
+.rack .work .privacy{border:none;padding:0}
+.rack .hold{margin-bottom:16px}
+.rack .blank{align-items:center}
+@media(hover:hover){
+ .plug:hover .contacts i:first-child{transform:translateX(-4px)}
+ .plug:hover .contacts i:last-child{transform:translateX(-9px)}
+ .face:hover .lettering strong{color:var(--paint)}
+}
+@media(max-width:730px){
+ .rack{padding:20px 15px 40px}
+ .rack-head h1{font-size:21px}
+ .rack-head :is(.act,.plain){font-size:13px;padding-inline:8px;gap:4px}
+ .rack-head .row{gap:4px}
+ .rack-tools{margin:12px 0 18px;flex-wrap:wrap;gap:6px}
+ .rack-tools .search{width:100%;min-height:39px}
+ .rack .items{gap:17px}
+ .rack .work{padding:10px 13px 16px}
+}
+@container (max-width:540px){
+ .unit{height:clamp(84px,23cqw,108px)}
+ .face{gap:3.5cqw}
+ .lettering strong{font-size:clamp(15px,4.6cqw,20px)}
+ .lettering>span{font-size:12px;line-height:1.4}
+ .lettering{gap:4px}
+ .plug{width:22%;gap:0}
+ .power-label{position:absolute;right:19cqw;top:9px;font-size:11px;gap:2px}
+ .power-label svg{width:11px}
+ .swatch svg{width:42%;height:42%}
+ .contacts{width:16cqw;gap:2cqw}
+ .live .contacts{gap:1cqw;transform:translateX(-1cqw)}
+}
+@container (max-width:465px){
+ .power-label{top:auto;bottom:8px;left:calc(-78cqw + 7px);right:auto;width:66px;color:#111!important;justify-content:center}
+ .swatch{align-items:start;padding-top:8px;width:68px}
+ .swatch svg{height:36px;width:30px}
+}
+@media(prefers-reduced-motion:reduce){.contacts i{transition:none}.plug:hover .contacts i{transform:none!important}}
 </style></head>
 <body>
 <div id="root"></div>
@@ -361,7 +440,7 @@ const catalog = [
 ];
 let enabled, installed, historyLog, strikes, chosen, section, selection, paused, category, term, cmdSearch, commandIndex, opened, result, task, noteTimer, tabActive;
 const byId = id=>catalog.find(p=>p.id===id);
-const all = ()=>catalog.filter(p=>installed.has(p.id));
+const all = ()=>Array.from(installed,byId);
 const ready = ()=>all().filter(p=>enabled.has(p.id));
 const selected = ()=>sampleFiles.filter(file=>selection.has(file.id));
 const state = id=>strikes[id]>=3?"已隔离":enabled.has(id)?(paused?"已暂停":"已启用"):"已停用";
@@ -373,6 +452,7 @@ const action = (id,caption,ico="",style="",disabled=false)=>`<button type="butto
 const plain = (id,caption,ico="",style="")=>`<button type="button" class="plain ${style}" data-do="${id}">${icons[ico]||""}${caption}</button>`;
 const icon = (id,title,ico)=>`<button type="button" class="icon" aria-label="${title}" title="${title}" data-do="${id}">${icons[ico]}</button>`;
 function reset(){
+  expanded=false;
   if(task)clearTimeout(task.timer);
   enabled=new Set(["types","names"]);
   installed=new Set(["types","names","recent","largest"]);
@@ -389,7 +469,7 @@ function go(tab){
   clearTimeout(noteTimer);
   toast.textContent="";
   if(task)cancelTask("已取消");
-  tabActive=tab;
+  tabActive=tab;expanded=false;
   if(tab!=="A"&&!enabled.has(chosen))chosen=ready()[0]?.id || all()[0]?.id;
   if(tab==="C") {opened=true;cmdSearch="";commandIndex=0}
   section="概览";term="";category="全部";result=null;
@@ -398,72 +478,112 @@ function go(tab){
 function header(){
   return `<header class="top">
     <div class="brand"><img src="${window.mullerLogo}" alt="">Muller<span class="badge">插件原型</span></div>
-    <nav aria-label="原型入口" class="nav">${[["A","插件管理","Puzzle"],["B","选区工具","PanelRight"],["C","命令面板","Command"]].map(([id,title,ico])=>`<a href="#${id}" data-do="go-${id}" ${id===tabActive?'aria-current="page"':""}>${icons[ico]}${title}</a>`).join("")}</nav>
+    <nav aria-label="原型入口" class="nav">${[["A","插件模组","Puzzle"],["B","选区工具","PanelRight"],["C","命令面板","Command"]].map(([id,title,ico])=>`<a href="#${id}" data-do="go-${id}" ${id===tabActive?'aria-current="page"':""}>${icons[ico]}${title}</a>`).join("")}</nav>
     <div class="tools row"><span>模拟数据</span>${icon("reset","重置演示","RotateCcw")}</div>
   </header>`;
 }
 function overflow(){ return `<div class="callout warn hold">${icons.PauseCircle}<span class="grow">所有插件已暂停，原有授权已保留。</span>${action("pause","恢复","Play")}</div>` }
+const finishes = {
+ types: ["#49d5de","按扩展名统计数量与空间占用"],
+ names: ["#ff6062","按当前顺序生成文件名清单"],
+ recent: ["#b89aff","按最后修改日期整理文件"],
+ largest: ["#ffbe48","按大小排列所选文件"],
+ sizes: ["#57de9a","按容量区间统计文件分布"]
+};
+let expanded = false;
 function catalogRows(){
-  const visible=all().filter(p=>(category==="全部"||state(p.id)===category||(category==="已停用"&&strikes[p.id]>=3))&&[p.label,p.fn,p.source].join("").toLowerCase().includes(term.toLowerCase().trim()));
-  return visible.map(p=>`<button type="button" class="item" data-do="pick-${p.id}" aria-pressed="${p.id===chosen}">${glyph(p)}<span class="stack"><b>${p.label}</b><small>${p.source}</small></span><span class="state">${state(p.id)}</span></button>`).join("") || `<div class="blank"><p>没有匹配的插件</p>${plain("clearSearch","清空筛选","X")}</div>`;
+ const visible=all().filter(p=>
+  (category==="全部"||state(p.id)===category||(category==="已停用"&&strikes[p.id]>=3))
+  &&[p.label,p.fn,p.source,finishes[p.id][1]].join("").includes(term.trim())
+ );
+ return visible.map(p=>{
+  const [paint,desc]=finishes[p.id];
+  const active=enabled.has(p.id)&&!paused;
+  const open=expanded&&chosen===p.id;
+  const label=active?"已激活":enabled.has(p.id)?"已暂停":strikes[p.id]>=3?"已隔离":"激活";
+  return `<article class="cartridge ${active?"live":""}" style="--paint:${paint}" data-id="${p.id}">
+   <div class="unit">
+    <button class="face" data-do="pick-${p.id}" aria-expanded="${open}" aria-label="${p.label}详情">
+      <span class="swatch">${icons[p.icon]}</span>
+      <span class="lettering"><strong>${p.label}</strong><span>${desc}</span></span>
+      <span class="pulse" aria-hidden="true"></span>
+    </button>
+    <button class="plug" data-do="power-${p.id}" role="switch" aria-checked="${enabled.has(p.id)}" aria-label="${p.label}，${label}" title="${enabled.has(p.id)?"停用并撤销授权":"查看权限并激活"}">
+     <span class="power-label">${active?icons.Check:icons.Power||icons.Play}${label}</span>
+     <span class="contacts" aria-hidden="true"><i></i><i></i><i></i></span>
+    </button>
+   </div>${open?moduleDetail(p):""}
+  </article>`;
+ }).join("")||`<div class="blank">没有匹配的模组${plain("clearSearch","清空筛选","X")}</div>`;
+}
+function moduleDetail(p){
+ return `<section class="work" aria-label="${p.label}详情">
+  <div class="row between">
+   <nav class="rack-tabs">${["概览","权限","运行记录"].map(t=>`<button data-do="section-${t}" aria-pressed="${section===t}">${t}</button>`).join("")}</nav>
+   ${icon("collapse","收起详情","X")}
+  </div>
+  ${section==="权限"?permissions(p):section==="运行记录"?history(p):`<div class="group">
+   <p>${p.copy}</p>
+   <small>${p.source}　v${p.version}　/　仅读取${p.fields.join("、")}</small>
+   ${task||result?output(p):""}
+   <div class="ctabar">
+    ${enabled.has(p.id)?runButton("试运行"):action("switch","查看权限并激活","Play","primary")}
+    ${enabled.has(p.id)&&!paused?plain("go-B","调整选区","FolderOpen"):""}
+    ${plain("manifest","查看清单","Braces")}
+    ${p.source==="本地示例"?plain("remove","卸载","Trash2","danger right"):""}
+   </div></div>`}</section>`;
 }
 function management(){
- const p=byId(chosen);
- const log=historyLog.filter(evt=>evt.id===chosen);
- const current=state(chosen);
- const latest=log[0];
- const active=enabled.has(chosen)&&!paused;
- const lock=strikes[chosen]>=3;
- return `<main class="board">
-   <aside class="side blue" aria-label="插件列表">
-     <div class="row between heading"><h1>插件管理</h1>${icon("install","添加插件","Plus")}</div>
-     <div class="installed">已安装 ${installed.size} 个 &nbsp;/&nbsp; ${paused?"全部暂停":`已启用 ${ready().length} 个`}</div>
-     <label class="search">${icons.Search}<input id="query" type="search" aria-label="搜索插件" autocomplete="off" placeholder="搜索插件" value="${esc(term)}"></label>
-     <div class="filter" role="group" aria-label="按状态筛选">${["全部",paused?"已暂停":"已启用","已停用"].map(c=>`<button data-do="filter-${c}" aria-pressed="${category===c}">${c}</button>`).join("")}</div>
-     <div class="items">${catalogRows()}</div>
-     <div class="side-foot">${action("install","导入示例","FilePlus")}${plain("pause",paused?"恢复全部":"暂停全部",paused?"Play":"Pause")}</div>
-   </aside>
-   <section class="work ${section==="权限"?"amber":section==="运行记录"?"violet":"mint"}" aria-label="插件详情">
-     <div class="row between small-route"><span class="row">${icons.PanelRight}${section==="概览"?"选区工具":section}</span>
-     ${section==="概览"?`<button type="button" class="toggle" role="switch" aria-label="启用${p.label}" aria-checked="${enabled.has(chosen)}" data-do="switch"><span class="switch"><i></i></span><span>${current}</span></button>`:plain("section-概览","返回概览","ArrowLeft")}</div>
-     <div class="work-name"><h2>${p.label}</h2><div class="desc">${p.source} &nbsp; / &nbsp; v${p.version}</div></div>
-     ${section==="概览"?`<p class="intro">${p.copy}</p>
-      ${paused?overflow():""}
-      ${lock?`<div class="callout warn">${icons.AlertTriangle}连续 3 次模拟超时，已隔离。重新启用需要再次授权。</div>`:""}
-      <div class="output"><div class="row between preview-top">
-      <b>${task?"执行中":result?"运行结果":(p.id==="types"&&active&&selection.size?"样例输出":"示例选区")}</b>
-      <span>展览资料 / 已选 ${selection.size} 项</span></div>
-      ${output(p,true)}</div>
-      <div class="bottom-actions">
-       ${enabled.has(chosen)?runButton("试运行"):action("switch",lock?"重新授权":"授权并启用","ShieldCheck","primary")}
-       ${active?plain("go-B","调整选区","FolderOpen"):plain("manifest","查看清单","Braces")}
-       ${p.source==="本地示例"?plain("remove","卸载","Trash2","danger right"):""}
-      </div>`:section==="权限"?permissions(p):history(p)}
-   </section>
-   <aside class="inspect" aria-label="权限与运行状态">
-    <button type="button" class="module amber" data-do="section-权限" aria-pressed="${section==="权限"}">
-      <span class="row between"><span class="head-icon">${icons.ShieldCheck}</span>${icons.ArrowUpRight}</span>
-      <strong>权限</strong>
-      <span class="caption">${enabled.has(chosen)?"允许读取":"申请读取"}</span>
-      <span class="fields">${p.fields.join("、")}</span>
-      <span class="module-foot">${icons.LockKeyhole}仅限当前选区</span>
-    </button>
-    <button type="button" class="module ${lock?"coral":"violet"}" data-do="section-运行记录" aria-pressed="${section==="运行记录"}">
-      <span class="row between"><span class="head-icon">${icons.Activity}</span>${icons.ArrowUpRight}</span>
-      <strong>运行记录</strong>
-      <span class="caption">${lock?"当前版本已隔离":latest?"最近一次":"执行方式"}</span>
-      <span class="fields">${latest?latest.status+" / "+latest.count+" 项":"手动调用"}</span>
-      <span class="module-foot">${icons.History}${latest?latest.time+" · "+log.length+" 条记录":"尚无记录"}</span>
-    </button>
-   </aside>
+ return `<main class="rack">
+  <div class="row between rack-head"><h1>插件模组</h1><div class="row">
+   ${plain("pause",paused?"恢复全部":"暂停全部",paused?"Play":"Pause")}
+   ${action("install","插入模组","Plus","primary")}
+  </div></div>
+  <div class="row between rack-tools">
+   <div class="filter" aria-label="筛选模组">${[["全部",installed.size],[paused?"已暂停":"已启用",ready().length],["已停用",installed.size-ready().length]].map(([key,n])=>`<button data-do="filter-${key}" aria-pressed="${category===key}">${key==="已启用"?"已激活":key==="已停用"?"未激活":key} ${n}</button>`).join("")}</div>
+   <label class="search">${icons.Search}<input id="query" type="search" placeholder="搜索模组" aria-label="搜索模组" value="${esc(term)}"></label>
+  </div>
+  ${paused?overflow():""}
+  <div class="items">${catalogRows()}</div>
  </main>`;
+}
+function animateModule(id,phase){
+ const item=root.querySelector(`[data-id="${id}"]`);
+ if(!item)return;
+ item.scrollIntoView({block:"center",behavior:"instant"});
+ item.querySelector(".plug").focus({preventScroll:true});
+ if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ const unit=item.querySelector(".unit");
+ const ease="cubic-bezier(.18,.82,.22,1)";
+ const inserting=phase==="insert";
+ const delay=inserting?260:0;
+ if(inserting){
+  unit.animate([
+   {opacity:0,transform:"translateX(-12%) scaleY(.72)"},
+   {opacity:1,transform:"translateX(1%) scaleY(1)",offset:.74},
+   {opacity:1,transform:"none"}
+  ],{duration:540,easing:ease});
+ }
+ const contacts=item.querySelectorAll(".contacts i");
+ contacts.forEach((part,i)=>{
+  part.animate([
+   {transform:inserting?"translateX(75px)":"translateX(12px)",opacity:inserting?0:1},
+   {transform:"translateX(-6px)",opacity:1,offset:.7},
+   {transform:"translateX(0)",opacity:1}
+  ],{duration:400,delay:delay+i*65,fill:"backwards",easing:ease});
+ });
+ if(phase==="activate"){
+  item.querySelector(".swatch").animate([{transform:"scale(.79)"},{transform:"scale(1.04)",offset:.66},{transform:"none"}],{delay:195,duration:460,easing:ease});
+  item.querySelector(".pulse").animate([{transform:"translateX(100%)",opacity:0},{opacity:.65,offset:.3},{transform:"translateX(-100%)",opacity:0}],{delay:165,duration:550,easing:"ease-in-out"});
+  item.querySelector(".power-label").animate([{opacity:0},{opacity:1}],{duration:260,delay:345,fill:"backwards"});
+ }
 }
 function permissions(p){
  return `<div class="block">
   <div class="privacy">${icons.ShieldCheck}${enabled.has(chosen)?"已授权，每次运行时重新检查选区。":"尚未授权，启用时确认以下字段。"}</div>
   <dl class="kv"><dt>作用范围</dt><dd>当前活动窗格中主动选择的文件</dd><dt>可读字段</dt><dd>${p.fields.join("、")}</dd><dt>命令</dt><dd>${p.fn}</dd><dt>调用时机</dt><dd>手动运行</dd><dt>输出</dt><dd>由 Muller 绘制的${chosen==="names"?"文本清单":"统计结果"}</dd><dt>数据保留</dt><dd>关闭结果或更改选区时清空</dd></dl>
   <div class="callout">${icons.LockKeyhole}文件内容、完整路径、写入和联网权限均关闭。</div>
-  <div class="ctabar">${enabled.has(p.id)?action("switch","撤销授权并停用","ShieldOff"):action("switch","授权并启用","ShieldCheck","primary")}${plain("manifest","查看清单","Braces")}</div>
+  <div class="ctabar">${enabled.has(p.id)?action("switch","撤销授权并停用","ShieldOff"):action("switch","授权并激活","ShieldCheck","primary")}${plain("manifest","查看清单","Braces")}</div>
  </div>`;
 }
 function history(p){
@@ -629,12 +749,17 @@ function navigate(mode){
 }
 function showInstall(){
  const options=catalog.filter(p=>p.source==="本地示例"&&!installed.has(p.id));
- show("导入示例",`<p>从内置清单演示本地安装。只在本页生效。</p>${options.map(p=>`<button data-do="sample-${p.id}" class="sample">${glyph(p)}<span class="grow stack"><b>${p.label}</b><small>v${p.version} / 读取${p.fields.join("、")}</small></span>${icons.ChevronRight}</button>`).join("")||"<p>兼容的示例已全部安装。</p>"}
+ show("插入模组",`<p>从内置清单演示本地安装。只在本页生效。</p>${options.map(p=>`<button data-do="sample-${p.id}" class="sample">${glyph(p)}<span class="grow stack"><b>${p.label}</b><small>v${p.version} / 读取${p.fields.join("、")}</small></span>${icons.ChevronRight}</button>`).join("")||"<p>兼容的示例已全部安装。</p>"}
  <button class="sample" data-do="invalid">${icons.FileWarning}<span class="grow stack"><b>不兼容的清单</b><small>需要接口 v2</small></span>${icons.ChevronRight}</button>`);
 }
 function dispatch(key){
  const [type,value]=key.split("-");
+ if(type==="power"){
+   if(value!==chosen){cancelTask("已取消");result=null;expanded=false;chosen=value;render();}
+   dispatch("switch");return;
+ }
  const p=byId(chosen);
+ if(type==="collapse"){cancelTask("已取消");expanded=false;render('[data-do="pick-'+chosen+'"]');return;}
  if(type==="go"){
    navigate(value);return
  }
@@ -642,9 +767,9 @@ function dispatch(key){
  if(type==="clearSearch"){term="";category="全部";render("#query");return}
  if(type==="section"&&tabActive!=="A"){queuedSection=value;navigate("A");return}
  if(type==="section"){section=section===value?"概览":value;}
- if(type==="pick"){cancelTask("已取消");chosen=value;section="概览";result=null}
+ if(type==="pick"){expanded=value!==chosen||!expanded;cancelTask("已取消");chosen=value;section="概览";result=null}
  if(type==="filter"){
-  category=value;term="";
+  cancelTask("已取消");result=null;category=value;term="";expanded=false;
   const hit=all().find(item=>category==="全部"||state(item.id)===category||(category==="已停用"&&strikes[item.id]>=3));
   if(hit&&category!=="全部"&&state(chosen)!==category){
    cancelTask("已取消");chosen=hit.id;result=null;section="概览";
@@ -655,30 +780,31 @@ function dispatch(key){
  if(type==="cancel"){cancelTask("已取消");notify("已取消运行")}
  if(type==="pause"){paused=!paused;category="全部";cancelTask("已取消");result=null;notify(paused?"已暂停全部插件":"已恢复之前启用的插件")}
  if(type==="switch"){
+  section="概览";
   if(enabled.has(chosen)){
    cancelTask("已取消");enabled.delete(chosen);result=null;category="全部";notify("已停用并撤销授权");
   }else{
    show("确认权限",`<div class="row gap">${glyph(p)}<div><b>${p.label}</b><div class="sm">${p.source} / v${p.version}</div></div></div>
    <p>每次你执行命令时，允许读取当前选区的以下信息。</p>
    <div class="panel group">${p.fields.map(f=>`<div class="row">${icons.Check}${f}</div>`).join("")}</div>
-   <p>仅读取示例元数据。停用插件会撤销授权。${paused?"当前处于暂停状态，恢复后才可运行。":""}</p>`,action("grant","授权并启用","ShieldCheck","primary"));return
+   <p>仅读取示例元数据。停用插件会撤销授权。${paused?"当前处于暂停状态，恢复后才可运行。":""}</p>`,action("grant","授权并激活","ShieldCheck","primary"));return
   }
  }
- if(type==="grant"){modal.close();enabled.add(chosen);strikes[chosen]=0;category="全部";result=null;section="概览";notify("已授权并启用")}
+ if(type==="grant"){modal.close();expanded=false;enabled.add(chosen);strikes[chosen]=0;category="全部";result=null;section="概览";if(paused)notify("已授权，等待恢复")}
  if(type==="manifest"){show("示例清单",`<pre>${esc(JSON.stringify(manifest(p),null,2))}</pre>`);return}
  if(type==="remove"){show("卸载"+p.label+"？","<p>结束当前任务，删除这份示例清单、授权和运行记录。其他插件继续保留。</p>",action("confirmRemove","卸载","Trash2","danger"));return}
  if(type==="confirmRemove"&&p.source==="本地示例"){
    cancelTask("已取消");modal.close();enabled.delete(chosen);installed.delete(chosen);delete strikes[chosen];historyLog=historyLog.filter(l=>l.id!==chosen);
-   chosen="types";result=null;section="概览";term="";category="全部";notify("已卸载本地示例");
+   expanded=false;chosen="types";result=null;section="概览";term="";category="全部";notify("已卸载本地示例");
  }
  if(type==="install"){showInstall();return}
  if(type==="sample"){
   const item=byId(value);
-  show("检查示例清单",`<div class="row gap">${glyph(item)}<div><b>${item.label}</b><div class="sm">demo.${item.id} / v${item.version}</div></div></div><p>${item.copy}</p><dl class="kv"><dt>接口</dt><dd>v1，兼容</dd><dt>需要读取</dt><dd>${item.fields.join("、")}</dd><dt>初始状态</dt><dd>停用，等待授权</dd></dl>`,action("confirmInstall-"+value,"安装示例","Plus","primary"));return;
+  show("检查示例清单",`<div class="row gap">${glyph(item)}<div><b>${item.label}</b><div class="sm">demo.${item.id} / v${item.version}</div></div></div><p>${item.copy}</p><dl class="kv"><dt>接口</dt><dd>v1，兼容</dd><dt>需要读取</dt><dd>${item.fields.join("、")}</dd><dt>初始状态</dt><dd>停用，等待授权</dd></dl>`,action("confirmInstall-"+value,"插入列表","Plus","primary"));return;
  }
  if(type==="invalid"){show("无法安装",`<div class="callout warn">${icons.AlertTriangle}此示例需要接口 v2，当前原型支持 v1。</div><p>已跳过该清单。现有插件和授权均已保留。</p>`,action("install","返回示例","ArrowLeft"));return}
  if(type==="confirmInstall"){
-  cancelTask("已取消");installed.add(value);chosen=value;section="概览";term="";category="全部";result=null;modal.close();notify("已安装，授权后可运行");
+  cancelTask("已取消");installed.add(value);chosen=value;expanded=false;section="概览";term="";category="全部";result=null;modal.close();
  }
  if(type==="dismiss"){modal.close();return}
  if(type==="reset"){reset();notify("演示已重置")}
@@ -690,7 +816,13 @@ function dispatch(key){
    selection=new Set(type==="all"?sampleFiles.map(f=>f.id):[]);cancelTask("已取消");result=null;
  }
  render();
- if(["pick","section","grant","confirmInstall"].includes(type)&&window.innerWidth<=910){
+ if(type==="confirmInstall")animateModule(chosen,"insert");
+ if(type==="grant"&&!paused)animateModule(chosen,"activate");
+ if(type==="pause"&&!paused&&tabActive==="A"){
+   for(const p of ready())root.querySelector('[data-id="'+p.id+'"] .pulse')?.animate(
+      matchMedia("(prefers-reduced-motion: reduce)").matches?[]:[{opacity:0},{opacity:.35},{opacity:0}],{duration:360});
+ }
+ if(["pick","section"].includes(type)&&window.innerWidth<=910){
    $(".work")?.scrollIntoView({block:"start"});
  }
 }
@@ -702,7 +834,7 @@ document.addEventListener("click",event=>{
 });
 document.addEventListener("input",event=>{
  const el=event.target;
- if(el.id==="query"){term=el.value;$(".items").innerHTML=catalogRows()}
+ if(el.id==="query"){expanded=false;cancelTask("已取消");result=null;term=el.value;$(".items").innerHTML=catalogRows()}
  if(el.id==="cmd"){cmdSearch=el.value;commandIndex=0;$("#cmds").innerHTML=cmdList();syncOption()}
 });
 document.addEventListener("change",event=>{
@@ -718,6 +850,9 @@ document.addEventListener("change",event=>{
 });
 document.addEventListener("keydown",event=>{
  if(event.isComposing||modal.open)return;
+ if(tabActive==="A"&&expanded&&event.key==="Escape"){
+   cancelTask("已取消");expanded=false;render('[data-do="pick-'+chosen+'"]');return;
+ }
  if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){event.preventDefault();navigate("C");return}
  if(tabActive!=="C"||!opened)return;
  if(event.key==="Escape"){event.preventDefault();dispatch((result||task)?"backCmd":"closeCmd");return}
@@ -736,8 +871,8 @@ function route(){
  const target=location.hash.slice(1);
  go(["A","B","C"].includes(target)?target:window.initialMode);
  if(queuedSection){
-  section=queuedSection;queuedSection=undefined;render();
-  if(window.innerWidth<=910){$(".work").scrollIntoView({block:"start"});return}
+  expanded=true;section=queuedSection;queuedSection=undefined;render();
+  if($(".work")){$(".work").scrollIntoView({block:"nearest"});return}
  }
  window.scrollTo(0,0);
 }
